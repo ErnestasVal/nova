@@ -37,4 +37,8 @@ llvm-objcopy -O binary --only-section=.hdr --only-section=.text --only-section=.
 llvm-nm -n $OUT/g7boot.elf > $OUT/g7boot.sym
 python3 tools/g7recover/port/g7scan.py $OUT/g7boot.elf || { echo "G7: bootstrap safety scan FAILED"; exit 6; }
 echo "G7 bootstrap: GX80LDR.BIN $(stat -c %s $OUT/GX80LDR.BIN) B (loader window 10240), _end 0x$(grep ' _end$' $OUT/g7boot.sym | cut -c1-8) (limit 0003ef00)"
+if python3 -c "import unicorn" 2>/dev/null; then   # emulate the bootstrap: normal boot, warm restart, bad file, full pool, no file
+  python3 $B/emu_g7boot.py $OUT | tail -1 | grep -q "ALL PASS" || { python3 $B/emu_g7boot.py $OUT; echo "G7: bootstrap emulation FAILED"; exit 7; }
+  echo "G7 bootstrap emulation: ALL PASS"
+else echo "G7: unicorn not installed: bootstrap emulation SKIPPED"; fi
 echo "G7: card files out/g7/GX80LDR.BIN + out/g7/NOVAG7.BIN -- NOT FLASH-TESTED; hardware steps only with the owner's go-ahead"

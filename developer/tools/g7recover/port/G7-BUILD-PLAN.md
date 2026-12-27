@@ -63,7 +63,10 @@ both far blocks** (E, spr_chip, cube_cache were BSS on the GX80). build_g7.sh fa
    sites that branch into the veneer area, clears veneers, starts a task; the task checks the header, requires each
    pool's largest free block to keep a margin (64/32/16 KiB), allocates (+64, 64-aligned), loads, relocates, verifies the
    checksum, zero-fills BSS + far blocks, cleans caches, calls NOVA's entry; any failure releases the blocks.
-   Status in g7boot_st (USB-readable). Next: emulate it (Unicorn, as emu.py does for the GX80) before hardware.
+   Status in g7boot_st (USB-readable). EMULATED (`boot/emu_g7boot.py`, Unicorn, run by build_g7.sh): normal boot
+   (main block == real link at the allocated addresses, BSS + far blocks zeroed, entry called once), warm restart
+   (5 sites restored, foreign branch kept, veneers cleared), corrupted file (checksum refusal, blocks released),
+   pool without margin (refused before loading), missing file (nothing allocated): 20/20 PASS.
    Original note: Bootstrap (gap code): restore sites → `pget_mpl(3, size)` → read `NOVA.BIN` → apply relocations → clean D-cache,
    invalidate I-cache → call NOVA's entry.
 7. Hardware tests, step by step, only with the owner's go-ahead.
