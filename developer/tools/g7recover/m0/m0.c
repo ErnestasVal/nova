@@ -33,13 +33,19 @@ extern void m0_icache_all(void);
 static u16 packed[LUT3D_PACKED_U16] __attribute__((aligned(4)));
 static u8 lut[LUT3D_NODES * 3];
 static T_CTSK ck;
+/* Own stack: the kernel's allocator (used for stk = NULL) is a 4 KiB heap (0x30a46 -> 0x31128 size 0x1000) that may
+ * already be full after boot, so acre_tsk could fail. */
+static u32 m0_stack[0x800 / 4] __attribute__((aligned(8)));
 volatile u32 m0_state, m0_calls;        /* readable over USB: 1 waiting, 2 hooked, 0x8xxx refusal code */
 
 void ip_edit(u8 *image, u32 type)
 {
     (void)type;
     m0_calls++;
-    if (image) lut3d_apply_packed(image, packed, 0x4d300001u);
+    if (image) {
+        lut3d_apply_packed(image, packed, 0x4d300001u);
+        lut3d_set_flags(image, 0x07);   /* absolute Y/Cb/Cr: with 0x05 the GX80 applied only the chroma part (ENGINEERING-NOTES) */
+    }
 }
 
 static void code_patch(u32 h0, u32 h1)
@@ -112,6 +118,6 @@ __attribute__((section(".text.entry"))) int m0_entry(void *status)
         if (RD16(SITE) == h0 && RD16(SITE + 2) == h1) code_patch(SITE_H0, SITE_H1);
     }
     for (u32 *p = __bss_start; p < __bss_end; p++) *p = 0;
-    ck.tskatr = 2; ck.exinf = 0; ck.task = m0_task; ck.itskpri = 150; ck.stksz = 0x800; ck.stk = 0;   /* kernel-allocated stack */
+    ck.tskatr = 2; ck.exinf = 0; ck.task = m0_task; ck.itskpri = 150; ck.stksz = sizeof m0_stack; ck.stk = m0_stack;
     return acre_tsk(&ck);
 }

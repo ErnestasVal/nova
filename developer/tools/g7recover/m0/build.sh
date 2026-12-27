@@ -11,4 +11,4 @@ ld.lld -T m0.ld --gc-sections out/m0.o out/lut3d.o out/m0s.o -o out/m0.elf
 llvm-objcopy -O binary --only-section=.hdr --only-section=.text --only-section=.data out/m0.elf out/M0.BIN
 llvm-nm -n out/m0.elf > out/m0.sym
 F=$(stat -c %s out/M0.BIN); E=$(grep ' _end$' out/m0.sym | cut -c1-8)
-echo "M0.BIN $F B; _end 0x$E (load 0x3d000, limit 0x0003f000)"
+echo "M0.BIN $F B; _end 0x$E (load 0x3c800, limit 0x0003f000)"

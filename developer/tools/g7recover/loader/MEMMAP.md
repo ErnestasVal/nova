@@ -146,3 +146,30 @@ region sits right after it, which is why the GX80's image tail is free.
 --load-addr 0x3d000 --max-len 0x2000` makes a loader that reads at most 8 KiB, so the read can never reach
 the blob. `--max-len` re-encodes the blob's `mov.w r2,#0x100000`, and the builder refuses any window that
 overlaps `0x3f000`. Full NOVA cannot fit here; this is an M0-only home.
+
+## A bigger home for M1/M2 (2026-12-27): the firmware's allocators
+**M0 moved to `0x3c800`** (own 2 KiB stack, see below): 1,110 B file + BSS, ends `0x3e868`; loader `--load-addr
+0x3c800 --max-len 0x2800` (the read window ends exactly at the blob, `0x3f000`).
+
+**Pool API on the G7** (GX80 v1.2 = v1.3 addresses, matched): `ref_mpl` `0x339c8` (41/41), `rel_mpl` `0x2ef4c`
+(41/41), `pget_mpl` `0x2e724` (31/40, same −`0x2f8` shift). Kernel tables: pool count `*(0x1b001d0)`, pool
+control blocks `0x1b16f78[id-1]`. `cre_mpl` = `0x2d39c(id, {attr, size, base})`; internal `0x2d334`.
+
+**Pools are fixed and fully assigned.** Kernel config `0x27360…` creates them one by one at fixed bases:
+1 `0x27cbabc`/`0x4000`, 2 `0x27cfabc`/`0x10000`, 3 `0x27dfabc`/`0x48400` (movie/playback pool, same size as the GX80's),
+4 `0x2827ebc`/`0x20000`, 5 `0x2847ebc`/`0x10000`, 6 `0x2857ebc`/?, 7 `0x2859ebc`/`0xa000`, 8 `0x2863ebc`/?, 9
+`0x2865ebc`/`0x5000`, 10 `0x286aebc`/`0x4000`, then fixed-size pools from `0x286eebc`. There are no gaps between them.
+
+**The kernel heap is 4 KiB.** `0x30a46` → `0x31128(cb 0x1b1ae84, name, base, 0x1000)`; `0x30a1a(size)` serves
+`stk = NULL` stacks and base-less pools. Too small for NOVA, and possibly full after boot, so **M0 now passes its
+own stack**.
+
+**`0x55000..0xa0000` stays rejected:** its main buffer pointer (`0x1b77190` → `0x59000`) is read by ~19 functions,
+including `0xe2918`/`0xe7e8e…0xe8de4` next to the image-engine LUT writers, so it is used during shooting.
+
+**Conclusion: no big fixed free region exists.** The remaining route for M1/M2 is to **measure pool usage live**
+(read-only, at addresses that read safely): the control blocks at `0x1b16f78` and their free lists in all modes
+(live view, menu, playback, 4K/FHD recording). A pool whose peak use always leaves, say, ≥64 KiB free could lend
+NOVA a permanent block via `pget_mpl` at boot. The GX80 notes put pool 3 at ~287 KiB free in live view, but its
+recording/playback peak was never measured. The small bootstrap in the `0x3c518` gap would allocate the block
+and load a relocatable NOVA into it.

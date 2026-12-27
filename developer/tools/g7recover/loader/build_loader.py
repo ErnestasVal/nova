@@ -75,8 +75,8 @@ def main() -> int:
     if a.load_addr in REJECT:
         print(f"refusing: {a.load_addr:#x} is proven unsafe on the G7 (would brick). See MEMMAP.md.", file=sys.stderr)
         return 2
-    if not (a.load_addr & 0xFFF) == 0:
-        print("load_addr should be page-aligned", file=sys.stderr); return 2
+    if a.load_addr & 0x7FF:
+        print("load_addr should be 2 KiB aligned", file=sys.stderr); return 2
 
     root = Path(__file__).resolve().parents[4]
     src = root / "installer/project/dist/fw13/loader_v6_v13.json"
@@ -98,10 +98,10 @@ def main() -> int:
                    "new": enc_branch(HOOK_ADDR, BLOB_ADDR, "bl").hex()}],
         "load_addr": a.load_addr,
         "max_len": a.max_len,
-        "_WARNING": ("NOT FLASH-READY. 0x3d000 (gap 0x3c518..0x3f000) is validated STATICALLY only: not a startup "
+        "_WARNING": ("NOT FLASH-READY. The gap 0x3c518..0x3f000 is validated STATICALLY only: not a startup "
                      "copy/zero target, no code pointers into it, same layout as the GX80 loader area. Service-mode "
                      "reads below 0x4c0000 hang, so it cannot be checked live. Flashing needs the owner's go-ahead.")
-                    if a.load_addr == 0x3d000 else
+                    if 0x3c518 <= a.load_addr < 0x3f000 else
                     "load_addr must be free RAM confirmed across live-view/record/playback, not just "
                     "service mode (see MEMMAP.md). Not flash-ready until that is done.",
     }
