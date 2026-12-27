@@ -143,9 +143,7 @@
     "key_addr": "0x622846",
     "block": "key"
   },
-  "card_name": {
-    "_TBD": "the file name the G7 updater looks for on the SD card (GX80: GX80_V12.bin). Needs confirmation."
-  },
+  "card_name": "G7___V22.bin",
   "loader_status": {
     "addr": "0x3f100",
     "payload_addr": "0x3c800"

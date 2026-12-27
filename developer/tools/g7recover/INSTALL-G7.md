@@ -60,19 +60,30 @@ Tests: `installer/tests/test_g7_target.py` (7 tests) — draft is valid & mergea
 only the key block, wrong product refused, state stock/keyed/unknown, battery not asserted. Full installer suite: no
 new failures.
 
+### Item (card_name) — the SD-card update filename ✅ DONE
+The camera builds the update filename from a 5-char model field at program `0x52f30`: GX80 holds `GX80_` there
+(→ `GX80_` + `V13` + `.bin` = `GX80_V13.bin`), and the G7 holds **`G7___`** at the identical offset (→ `G7___` +
+`V22` + `.bin` = **`G7___V22.bin`**) — which is exactly Panasonic's own download name for the G7. `card_name` in the
+draft is set to `G7___V22.bin`.
+
+### Item (battery screen) — explicit confirmation when unreadable ✅ DONE
+`flow.Flow._confirm_battery_if_unreadable(d)` is called at each update gate. On a `read_mode: usb_high_only` body it
+shows a warn screen (or asks, in the text flow) and marks the battery OK only on an explicit "fully charged"
+confirmation, else stops `EXIT_REFUSED`. It is a **no-op on the GX80**, so the automatic `bar_code` check right after
+it is unchanged. The facts strip shows "not readable" instead of "not full" for such a body. (Tested:
+`test_g7_target.TestG7BatteryConfirm`.)
+
 ### Still remaining before merge into `data/targets.json`
-**Camera read or firmware analysis (the `_TBD` fields in the draft):**
-- `card_name` — the file name the G7 updater looks for on the SD card (GX80: `GX80_V12.bin`).
-- The **battery** gate: the G7 can't read the battery code over USB, so the flow must confirm a full battery with the
-  owner before any update (the GX80's automatic `bar_code` check can't run). `decide_usb_high_only` already reports
-  `battery_ok = False` when unread; the flow needs the explicit confirmation screen.
-- `identity` / `settings` / `areas` / `calibration_ram` — G7 equivalents; mostly `<0x4c0000`, so the flow sources or
-  skips them (model already comes from the USB string).
+- `identity` / `settings` / `areas` / `calibration_ram` — G7 equivalents, mostly `<0x4c0000`. The model already comes
+  from the USB string and the G7 decide path doesn't read them, so these are only needed if a later step wants them
+  (e.g. the calibration backup); the flow sources or skips them.
 - `recipe_patches` loader-json `path`: the G7 one is under `developer/…`; confirm the installer's path base, or copy
   `loader_g7.json` into `installer/project/loader/` as the GX80 loader JSON is.
+- Review, then merge the draft profile into `data/targets.json` (dropping the `_status` / `_g7_notes` / `_TBD`
+  annotations; keep `usb_product`, `read_mode`, `content_key`, `model_code`, `blocks.*.usb_readable`).
 
 ## Where this leaves the flash path
-The packages are built and verified (A1); the identity anchor the G7 can read (KEY block) has its hashes (A2); and the
-installer now **builds G7 packages and classifies a G7 over USB without ever issuing a hanging read** (items 1–2). The
-`card_name` + the flow's battery-confirm screen + merging the reviewed draft into `data/targets.json` are what remain
-before Step 1 of `HW-TEST-PLAN.md` is runnable — flow wiring and one card value, not crypto or state-detection design.
+Packages built & verified (A1); the readable identity anchor has its hashes (A2); the installer builds G7 packages and
+classifies a G7 over USB without ever issuing a hanging read (items 1–2); the card filename (`G7___V22.bin`) and the
+battery-confirm screen are in. What's left is cosmetic data (optional low-region addresses), one path check, and the
+reviewed merge into `data/targets.json` — then Step 1 of `HW-TEST-PLAN.md` is runnable.

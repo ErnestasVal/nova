@@ -7,8 +7,9 @@ import unittest
 from pathlib import Path
 
 import helpers  # noqa: F401  (puts the installer dir on sys.path)
-from gx80inst import camera, package
-from gx80inst.targets import CameraFacts, Targets, decide
+from gx80inst import EXIT_REFUSED, InstallerError, camera, package
+from gx80inst.flow import Flow
+from gx80inst.targets import CameraFacts, Decision, Targets, decide
 
 ROOT = Path(__file__).resolve().parents[2]
 DRAFT = ROOT / "developer/tools/g7recover/g7_target_draft.json"
@@ -104,6 +105,60 @@ class TestItem1KeyModelThreading(unittest.TestCase):
         self.assertEqual(package._model_code(gx80), b"MC262")
         from gx80inst import rebuild as rb
         self.assertEqual(package._content_key(gx80), rb.KEY)
+
+
+class StubUI:
+    """Minimal UI with a `screen` method (so Flow._modern() is true) that returns a canned reply and records it."""
+    def __init__(self, reply):
+        self.reply = reply
+        self.asked = None
+        self.said = []
+
+    def screen(self, **kw):
+        self.asked = kw
+        return self.reply
+
+    def say(self, m):
+        self.said.append(m)
+
+    def log(self, *a, **k):
+        pass
+
+
+def _flow(ui):
+    f = Flow(g7_targets(), ui, None, None, dry_run=False)
+    f.progress = None                 # don't touch the state dir in the test
+    return f
+
+
+def _decision(prof):
+    d = Decision(True, "stock", 0, profile=prof)
+    d.battery_ok = False
+    return d
+
+
+class TestG7BatteryConfirm(unittest.TestCase):
+    def test_confirm_marks_battery_ok(self):
+        t = g7_targets()
+        ui = StubUI("primary")
+        _flow(ui)._confirm_battery_if_unreadable(d := _decision(g7_profile(t)))
+        self.assertTrue(d.battery_ok)
+        self.assertEqual(ui.asked["key"], "battery-confirm")
+
+    def test_decline_stops_with_refused(self):
+        t = g7_targets()
+        ui = StubUI("secondary")
+        with self.assertRaises(InstallerError) as cm:
+            _flow(ui)._confirm_battery_if_unreadable(_decision(g7_profile(t)))
+        self.assertEqual(cm.exception.code, EXIT_REFUSED)
+
+    def test_gx80_profile_is_a_noop(self):
+        t = g7_targets()
+        ui = StubUI("secondary")
+        d = _decision(t.profile(0x0120))
+        _flow(ui)._confirm_battery_if_unreadable(d)     # GX80: no read_mode -> no screen, battery_ok untouched
+        self.assertIsNone(ui.asked)
+        self.assertFalse(d.battery_ok)
 
 
 if __name__ == "__main__":
