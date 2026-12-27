@@ -25,12 +25,24 @@ branches to a **veneer** in the gap (`G7_VENEER_BASE` `0x3ef00..0x3f000`, 32 × 
 as before (disp.c's `site_of` depends on it). `p_hook_target(dst)` returns `dst` on the GX80 and a filled veneer on the
 G7 (D-cache cleaned, I-cache invalidated before the site is patched). The bootstrap must end below `0x3ef00`.
 
+## Size and pool budget (2026-12-27, after shrinking)
+Shrunk from 530,896 B to three blocks, each against the pools' lowest free space measured live (loader/MEMMAP.md):
+| block | size | pool | lowest free measured | left at that low |
+|---|---|---|---|---|
+| main (text, data, small BSS) | 166,672 B | 3 | 0x452b8 (276.7 KiB) | ~107 KiB |
+| `.far` (E, spr_chip, cube_cache, FAR tables) | 63,040 B | 4 | 0x1e70c (121.8 KiB) | ~60 KiB |
+| `.farscratch` (band = .cube scratch) | 57,600 B | 11 | 0x14398 (80.9 KiB) | ~25 KiB (tightest: watch in HW tests) |
+How: fonts subset to F_XS/F_SM (mkassets_g7.py, blob 134,272 -> 13,403 B; i18n_glyph off: English only), band 48 -> 20
+rows (57,600 B >= CUBE_WORK_SIZE + 2,560), stack 24 -> 16 KiB (GX80 deepest seen: 7.3 KiB), big buffers to `.far`
+(G7_FAR) / `.farscratch` (FAR_SCRATCH) sections at virtual bases 0x40000000 / 0x50000000. **The bootstrap must zero-fill
+both far blocks** (E, spr_chip, cube_cache were BSS on the GX80). build_g7.sh fails if a block exceeds its budget.
+
 ## Steps
 1. DONE `g7_addr.h` (all addresses + evidence), `disp.c`, `hud.c` (settings-free layout).
 2. DONE `fw.c` + `tramp.S` + `plat.h`: G7 addresses (ip hook, key hook, KS, TCB, pools, fs, redraw, OSD), touch hook off,
    journal/unhook off, `g7_fwid.h`, K_FN2 = `0x20000`, FAR = BSS.
 3. DONE `feat.c`: compile out the non-LUT firmware patches (29:59, 4K/bitrate, ALC, LED, …) under `NOVA_G7`.
-4. DONE as `build_g7.sh` (separate from build.sh; GX80 outputs unchanged), with `nova_g7.ld` and the safety scan
+4. DONE (and shrunk, see above) as `build_g7.sh` (separate from build.sh; GX80 outputs unchanged), with `nova_g7.ld` and the safety scan
    `g7scan.py` (fails on any GX80-only constant: it caught GX80 fs_seek in p_fseek, the journal in nj_note, and the
    i18n language arena that ran from NOVA's end to 0x90a800 — on the G7 that would overwrite firmware pool memory;
    G7 = English only). Status: links, scan clean, **530,896 bytes incl. BSS — must shrink to fit pool 3**:

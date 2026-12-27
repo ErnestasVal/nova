@@ -48,6 +48,9 @@ extern const font F_XS, F_SM, F_MD, F_MDB, F_LG, F_ROW, F_XL, F_S9L;
 static const glyph *font_key(int i) { static const font *const F[I18N_NFONTS] = { &F_XS, &F_SM, &F_MD, &F_MDB, &F_LG, &F_ROW, &F_XL, &F_S9L }; return F[i]->g; }
 const glyph *i18n_glyph(const font *f, unsigned cp, const u8 **blob)
 {
+#ifdef NOVA_G7
+    (void)f; (void)cp; (void)blob; return 0;                            /* G7: English only, no glyph packs (and no menu fonts) */
+#endif
     if (cp < 0x100) return 0;
     if (f->g == F_XL.g && !packs[6].n) f = &F_LG;                     /* b25: no F_XL pack (mklang): the F_LG letter instead */
     if (f->g == F_MDB.g && !packs[3].n) f = &F_MD;                    /* rc1: no F_MDB pack (mklang): the F_MD letter (same 20 px) */

@@ -693,7 +693,7 @@ static void luts_rescan_card(void)                /* keeps a selected card LUT o
 #define CUBE_CACHE 9                              /* = the free LUT slots (MAXLUT 340, pack 326 + 2 built-in + .GX3) */
 static u8 cube_title_vlog[MAXCUBE];               /* 1 = TITLE mentions V-Log (set by the background converter) */
 static int has_vlog(const char *t);
-static u8 cube_cache[CUBE_CACHE][1641];            /* 2187 node values of 6 bits each, packed (memory: the PC-loaded build must stay below the journal) */
+static u8 cube_cache[CUBE_CACHE][1641] G7_FAR;            /* 2187 node values of 6 bits each, packed (memory: the PC-loaded build must stay below the journal) */
 static void pk6(u8 *d, const u8 *t) { u32 acc = 0; int nb = 0, o = 0; for (int i = 0; i < 2187; i++) { acc |= (u32)(t[i] & 63) << nb; nb += 6; while (nb >= 8) { d[o++] = (u8)acc; acc >>= 8; nb -= 8; } } if (nb) d[o] = (u8)acc; }
 static void up6(u8 *t, const u8 *d) { u32 acc = 0; int nb = 0, o = 0; for (int i = 0; i < 2187; i++) { while (nb < 6) { acc |= (u32)d[o++] << nb; nb += 8; } t[i] = (u8)(acc & 63); acc >>= 6; nb -= 6; } } static signed char cube_cache_ok[CUBE_CACHE];   /* 0 pending, 1 ok, -1 failed */
 volatile int cube_rc[MAXCUBE]; static int cube_preview_only;

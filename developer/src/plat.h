@@ -17,10 +17,17 @@ int   p_file_remove(const char *path);                       /* 0 = removed (fs_
  * never referenced by the firmware, NOLOAD: not part of NOVA.BIN, contents undefined at start); p_lease = a block of
  * the firmware's variable memory pool 3 while NOVA's menu is open (refused while recording or when the pool would keep
  * less than 128 KiB free); give it back with p_unlease before the menu closes. */
-#if defined(__arm__) && !defined(NOVA_G7)   /* G7: no fixed FAR region (0x7dd300 is firmware RAM there): FAR = BSS in NOVA's block */
+#if defined(__arm__)                         /* G7: .far is not a fixed region but its own pool-4 block (nova_g7.ld, G7-BUILD-PLAN.md) */
 #define FAR __attribute__((section(".far")))
 #else
 #define FAR
+#endif
+#if defined(__arm__) && defined(NOVA_G7)
+#define G7_FAR      __attribute__((section(".far")))         /* G7: big buffers out of the pool-3 block, into the .far block (pool 4) */
+#define FAR_SCRATCH __attribute__((section(".farscratch")))  /* G7: the band / .cube scratch, its own block (pool 11) */
+#else
+#define G7_FAR
+#define FAR_SCRATCH
 #endif
 void *p_lease(u32 size); void p_unlease(void *p);
 u32   p_peek32(u32 addr); u16 p_peek16(u32 addr); u8 p_peek8(u32 addr);

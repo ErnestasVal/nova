@@ -52,7 +52,7 @@
 #endif
 
 /* ---------------- state ---------------- */
-static hud_elem E[HUD_MAX];
+static hud_elem E[HUD_MAX] G7_FAR;
 static int n_elem, installed;
 static volatile u32 hlock;                /* compositor lock (LDREX/STREX): held by the GUI task across a whole swap */
 static volatile u32 swaps;                /* incremented by the GUI task before it composes into a back buffer */

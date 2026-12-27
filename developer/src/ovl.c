@@ -23,7 +23,7 @@ u32 *nova_band(u32 *len);                  /* fw.c: the raw band buffer (138 KiB
 #define NGUIDE 20
 #define NDIM 48                              /* build 2: darkening tiles outside the frame guide (solid elements) */
 #define NSAFE 18                             /* build 2: safe-area frame segments (solid elements) */
-static u32 spr_chip[CHIP_W * CHIP_H] __attribute__((aligned(64)));
+static u32 spr_chip[CHIP_W * CHIP_H] G7_FAR __attribute__((aligned(64)));
 static u32 spr_rec[576] __attribute__((aligned(64)));
 static u32 spr_gh[72 * 2] __attribute__((aligned(16))), spr_gvl[4 * 60] __attribute__((aligned(16))), spr_gvr[4 * 60] __attribute__((aligned(16)));
 static hud_elem *e_chip, *e_rec[NREC], *e_guide[NGUIDE], *e_dim[NDIM], *e_safe[NSAFE];

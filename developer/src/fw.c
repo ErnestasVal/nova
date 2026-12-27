@@ -75,7 +75,11 @@ void pages_init(void);
 #define IP_SITE_H1 0xfbef
 #define IP_ORIG {0x10, 0xf0, 0xef, 0xfb}
 #endif
+#ifdef NOVA_G7
+#define BAND_H 20                          /* G7: 720*20*4 = 57,600 B: >= CUBE_WORK_SIZE (the .cube scratch) and 480/20 bands */
+#else
 #define BAND_H 48
+#endif
 typedef struct { u32 magic, version, task_id, loops, frames, keys_seen, hook_ok, heartbeat, open, last_draw_ms, last_present_ms, err, raw_keys, scans, t_draw, t_present, t_flush, bands_sent, front, raw_keys_boot; } nova_state;
 #define S nova_S                           /* one unambiguous symbol name for the PC tools */
 static nova_state S;                       /* also read by the PC tools through the symbol file */
@@ -432,7 +436,7 @@ void p_state_text(int what, char *d)
     }
 }
 /* ---- screen ---- */
-static u32 band[SCR_W * BAND_H] __attribute__((aligned(64)));   /* 138 KiB: the menu's band buffer; lent to HUD sprites while the menu is closed (ovl.c) */
+static u32 band[SCR_W * BAND_H] FAR_SCRATCH __attribute__((aligned(64)));   /* 138 KiB: the menu's band buffer; lent to HUD sprites while the menu is closed (ovl.c) */
 u32 *nova_band(u32 *len) { *len = sizeof band; return band; }
 void *p_scratch(u32 *len) { ovl_band_claim(); *len = sizeof band; return band; }
 static void osd_flush(u32 fb, int y0, int h) { for (int y = y0; y < y0 + h; y++) dcache_clean((void *)(fb + (u32)y * OSD_STRIDE), SCR_W * 4); }
@@ -648,7 +652,11 @@ static void nova_inert_task(u32 exinf)
         dly_tsk(50);
     }
 }
-static u8 nova_stack[0x6000] __attribute__((aligned(8)));   /* b25: 24 KiB (was 32): the deepest use seen on the camera was 7.3 KiB (dumps/b4_hw/stack_e34.bin, file system path); the 8 KiB go to the language block */
+#ifdef NOVA_G7
+static u8 nova_stack[0x4000] __attribute__((aligned(8)));   /* G7: 16 KiB (GX80 24 KiB); peak not yet measured on the camera */
+#else
+static u8 nova_stack[0x6000] __attribute__((aligned(8)));
+#endif   /* b25: 24 KiB (was 32): the deepest use seen on the camera was 7.3 KiB (dumps/b4_hw/stack_e34.bin, file system path); the 8 KiB go to the language block */
 static T_CTSK ck;
 static int task_alive(void)
 {
