@@ -48,6 +48,15 @@ Wired: `developer/src/g7_state.h`, included by `fw.c` under `-DNOVA_G7` (`ST_MEM
 with `-DNOVA_G7`. LUT-only stubs: `st_recording`→0, `st_card_present`→1, `st_rtc_get`→zero, exposure→0,
 touch→an empty record.
 
+## M1/M2 FEASIBILITY: GO (2026-12-27), see `port/M1M2-FEASIBILITY.md`
+Owner's rule: only continue if M1 (HUD) and M2 (button selector) are achievable. No blocker found:
+- M2: key scan `0x2c8c8a`, hook site `0x2c9016`, key struct `0x01dbe4fc` (G7 key code differs; found via its helpers).
+- M1: swap funnel `0x872690` and its caller `0x869a86`, present `0x870ce4`, redraw `0x2def60`, plane-enable
+  `0x1b35a2` and the visibility applier near `0xd86c0`, plus ~10 more sites; RAM: SCRTAB `0x036c77dc`, TV block
+  `0x0350546c`, touch record `0x036ed8c0`, …
+- Memory: pool 3 (one 272.7 KiB free block, peak use ~12 KiB) → permanent ~128 KiB block via a gap bootstrap.
+- Open (read-only checks): G7 key bits; OSD plane geometry; a few RAM vars (shadow, vis cache, UI_MSG).
+
 ## 2026-12-27 camera session results
 - **Anchors CONFIRMED on the camera** (live-view screen): `0x01b6d8ec`=1, `0x01b6d8bc`=0x1001,
   `0x0355b18c`=0x1a (`g7_state_live2.bin`, untracked).
