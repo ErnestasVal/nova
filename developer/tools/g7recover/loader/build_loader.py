@@ -5,10 +5,15 @@ G7 addresses (all from developer/sdk/g7.h). Emits loader_g7.json for the install
 The loader is the same 124-byte blob; only the branch targets change (it is injected at the same free
 address 0x3f000 on both cameras). See README.md. Run from the repo root."""
 from __future__ import annotations
-import json, struct, sys
+import argparse, json, struct, sys
 from pathlib import Path
 
 BLOB_ADDR = 0x3f000
+LOAD_ADDR_LITERAL = 0x74   # blob offset of the load_addr literal (ldr r6,[pc] target)
+# GX80 uses load_addr 0x800000; that is INVALID on the G7 (only 128 KiB free there, 0x820000+ is live
+# firmware -- see MEMMAP.md). You MUST pass a --load-addr in a free region CONFIRMED across operational
+# states. Candidates from a service-mode dump (NOT yet validated under live view/record/playback):
+#   0x1db0000 (~5 MB free)   0xf20000 (~3 MB free)
 # G7 targets (verified in sdk/g7.h) and the hook.
 G7 = {"fs_open": 0x2bf1cc, "fs_read": 0x2bf2d8, "fs_close": 0x2bf2ca,
       "dcache": 0x40d714, "icache": 0x40d828, "tail": 0x2addf0}
@@ -41,6 +46,17 @@ def enc_branch(pc: int, target: int, kind: str) -> bytes:
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--load-addr", type=lambda s: int(s, 0), required=True,
+                    help="RAM base to load NOVA into. 0x800000 is INVALID on the G7; use a validated "
+                         "free region (see MEMMAP.md). Candidates: 0x1db0000, 0xf20000.")
+    a = ap.parse_args()
+    if a.load_addr == 0x800000:
+        print("refusing: 0x800000 is live firmware on the G7 (would brick). See MEMMAP.md.", file=sys.stderr)
+        return 2
+    if not (a.load_addr & 0xFFF) == 0:
+        print("load_addr should be page-aligned", file=sys.stderr); return 2
+
     root = Path(__file__).resolve().parents[4]
     src = root / "installer/project/dist/fw13/loader_v6_v13.json"
     j = json.loads(src.read_text())
@@ -48,18 +64,22 @@ def main() -> int:
     blob = bytearray.fromhex(j["blob"])
     for off, (kind, tgt) in SITES.items():
         blob[off:off + 4] = enc_branch(BLOB_ADDR + off, tgt, kind)
+    struct.pack_into("<I", blob, LOAD_ADDR_LITERAL, a.load_addr)   # patch the load_addr literal in the blob
     out = {
         "blob_addr": BLOB_ADDR,
         "blob": bytes(blob).hex(),
         "hooks": [{"addr": hex(HOOK_ADDR), "old": HOOK_OLD,
                    "new": enc_branch(HOOK_ADDR, BLOB_ADDR, "bl").hex()}],
-        "load_addr": j["load_addr"],
+        "load_addr": a.load_addr,
         "max_len": j["max_len"],
+        "_WARNING": "load_addr must be free RAM confirmed across live-view/record/playback, not just "
+                    "service mode (see MEMMAP.md). Not flash-ready until that is done.",
     }
     dst = Path(__file__).resolve().parent / "loader_g7.json"
     dst.write_text(json.dumps(out, indent=1) + "\n")
-    print("wrote", dst)
+    print("wrote", dst, "with load_addr", hex(a.load_addr))
     print("hook", hex(HOOK_ADDR), HOOK_OLD, "->", out["hooks"][0]["new"])
+    print("WARNING:", out["_WARNING"])
     return 0
 
 

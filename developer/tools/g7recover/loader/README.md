@@ -25,8 +25,12 @@ same as the GX80.
 It plugs into the installer's existing `loader_json` recipe (`installer/gx80inst/package.py`) exactly
 like the GX80 loader.
 
-## One item to confirm before flashing (brick-risk)
-`load_addr 0x800000` with `max_len 0x100000`: NOVA is read into RAM `0x800000..0x900000`. On the G7,
-`0x800000..0x820000` is the program's free tail (confirmed 0xFF), but `0x820000..0x900000` must be free
-RAM — **verify with a RAM dump (`ramdump.py`) before the first flash.** Everything else is confirmed
-against the firmware image and the GX80 reference.
+## The `load_addr` must be chosen for the G7 (brick-risk) — see MEMMAP.md
+RAM dumps from the camera showed the GX80's `load_addr = 0x800000` is **INVALID on the G7**:
+`0x800000..0x820000` is free (128 KiB) but `0x820000+` is live firmware, so a 1 MB payload there would
+overwrite it. `build_loader.py` therefore **refuses `0x800000`** and requires an explicit `--load-addr`
+in a validated free region. Candidates found (service-mode dump): `0x1db0000` (~5 MB) and `0xf20000`
+(~3 MB); `loader_g7.json` currently uses `0x1db0000` but carries a `_WARNING` — it is **not flash-ready**
+until that region is confirmed free across live-view/record/playback (not just service mode). Full RAM
+map and method: [MEMMAP.md](MEMMAP.md). Everything else in the loader is confirmed against the firmware
+image and the GX80 reference.
