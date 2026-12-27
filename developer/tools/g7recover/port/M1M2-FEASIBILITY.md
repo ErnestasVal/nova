@@ -20,9 +20,15 @@ the gap-resident bootstrap at `0x3c800` allocates the block and loads it.
 | key struct `ST_KS` | `0x01fc88bc` | **`0x01dbe4fc`** | `ldr r0,=0x1dbe5f0; subs r0,#0xf4` at the site |
 | touch poll | `0x3700f6` (`0x3701f2`) | `0x2fd114` | both matchers agree, 41/40 |
 
-The G7 key code is different code (it has other buttons and two dials); only its helpers match. **Open:** the
-G7 bit layout of the key struct (which bit is which button, the dial counters). Read-only check: read
-`0x1dbe4fc` while pressing each button and turning the dials.
+The G7 key code is different code (it has other buttons and two dials); only its helpers match.
+
+**Key bits: CONFIRMED on the camera** (`keywatch.py`, 2 passes, `../keys/keywatch_buttons.log`). Word `+0x00` = held
+keys, **identical to the GX80's `plat.h` K_ bits** except Fn2:
+HALF `0x01`, UP `0x08`, DOWN `0x10`, RIGHT `0x20`, LEFT `0x40`, AF/AE `0x400`, DISP `0x800`, MENU `0x1000`,
+FN1 `0x80000` (all same); **Q.MENU/Fn2 = `0x20000`** (GX80 `K_FN2` `0x80`). Dials at the same offsets as the GX80:
+front `+0x26`, rear `+0x2a` (u16 counters; rear-dial direction flag `+0x60`: 2 = right, 1 = left). Other words:
+`+0x44` scan bits, `+0x48` press edge, `+0x50` release edge, `+0x4c` auto-repeat. `+0x1c` toggles periodically
+on its own (not a key).
 
 ## M1 — display ownership / HUD
 ### Code sites
@@ -57,9 +63,15 @@ G7 bit layout of the key struct (which bit is which button, the dial counters). 
 | register shadow `SHADOW_D`, vis mask cache `0x1d761d8`, `0x3e14000`, `UI_MSG` | | not yet | no direct literal: base+offset; take from the mapped code |
 | OSD planes `0x564cd00`/`0x59d0d00` | | not yet | frame buffers; read live via SCRTAB +0x2c → surface record |
 
-**Open for M1:** the G7's OSD plane geometry (the G7 LCD/EVF differ from the GX80: the stride and size must come
-from the live surface record), plus the unmapped RAM variables above. Read-only, at safe addresses
-(`0x36…`/`0x1d…`).
+**OSD geometry: CONFIRMED on the camera.** LCD screen entry `0x036c77dc`: 720×480 display on a 1024×768 surface.
+Surface record `0x036c772c` has the GX80 layout (`+0xe` index, `+0x10`/`+0x14` handles with flag `0x10000000`).
+Planes **`0x04f48d00` / `0x05248d00`** (GX80 `0x0564cd00` / `0x059d0d00`), `0x300000` apart, **stride 4096**
+(GX80 5120), **720 visible pixels per row** (fill pattern from x = 720 on), pixel format **`0xRRGGBBAA`** as on the
+GX80 (a menu background read `0x1a1d20ff`). TV block `+0x1c` = `0xffffffff` (no HDMI), correct. The record holds
+a second pair, `0x0599dd00` / `0x05808d00` (720×576 per `0x24002d0`), probably the EVF: NOVA's GX80 HUD never had
+to handle that.
+
+**Still open for M1:** register shadow, vis mask cache, UI_MSG, the vis-applier internals, HUD gates.
 
 ## Remaining work (no blockers, but real effort)
 1. Read-only camera checks: key-struct bits; screen/surface records and OSD planes.

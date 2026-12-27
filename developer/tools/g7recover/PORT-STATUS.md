@@ -55,7 +55,9 @@ Owner's rule: only continue if M1 (HUD) and M2 (button selector) are achievable.
   `0x1b35a2` and the visibility applier near `0xd86c0`, plus ~10 more sites; RAM: SCRTAB `0x036c77dc`, TV block
   `0x0350546c`, touch record `0x036ed8c0`, …
 - Memory: pool 3 (one 272.7 KiB free block, peak use ~12 KiB) → permanent ~128 KiB block via a gap bootstrap.
-- Open (read-only checks): G7 key bits; OSD plane geometry; a few RAM vars (shadow, vis cache, UI_MSG).
+- Camera-confirmed: key bits = GX80's except Fn2 (`0x20000`), dials at the same offsets; OSD planes
+  `0x04f48d00`/`0x05248d00`, 1024×768, stride 4096, 720 visible, `0xRRGGBBAA`, plus a second (EVF?) pair.
+- Open: a few RAM vars (shadow, vis cache, UI_MSG), the vis-applier internals, HUD gates.
 
 ## 2026-12-27 camera session results
 - **Anchors CONFIRMED on the camera** (live-view screen): `0x01b6d8ec`=1, `0x01b6d8bc`=0x1001,
