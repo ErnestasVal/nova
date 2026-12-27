@@ -210,7 +210,7 @@ def collect(mod):
     extra = ['emu.py']
     for sub in ('test', 'host', 'tools'):
         for d, _, fs in sorted(os.walk(os.path.join(mod, sub))):
-            if '__pycache__' in d or 'port13' in d: continue   # the port tools themselves are not NOVA sources
+            if '__pycache__' in d or 'port13' in d or 'g7recover' in d: continue   # port tools / G7 port (G7 values) are not GX80 NOVA sources
             for x in sorted(fs):
                 if x.endswith(('.py', '.c', '.h', '.inc')): extra.append(os.path.relpath(os.path.join(d, x), mod))
     for fn in extra:

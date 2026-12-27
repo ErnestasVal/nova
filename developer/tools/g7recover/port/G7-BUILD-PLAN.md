@@ -54,8 +54,16 @@ both far blocks** (E, spr_chip, cube_cache were BSS on the GX80). build_g7.sh fa
    Original wording of step 4: `build.sh G7=1`: module list = LUT_ONLY minus native/pstyle (stubbed), `-DNOVA_G7 -DNOVA_FW=22`, `SDK=sdk_g7`
    (`gx80.h` shim over `g7.h`), outputs to `out/g7/`; refuses to produce anything that still contains a GX80-only
    hook address (a scan of the binary for the GX80 site words).
-5. Relocatable link (`-fropi`/`-frwpi` is not available for this code; instead: link at 0, keep `--emit-relocs`, a
+5. DONE Relocatable link (now: -mno-movt, so every NOVA address is an R_ARM_ABS32 word; `mkreloc.py` -> NOVAG7.BIN
+   (48-byte header, image, 1,024 word offsets, checksum), refusing unknown types and branches out of main;
+   `verify_reloc.py` relinks at three realistic pool addresses: byte-identical. Link order fixed to C locale.)
+   Original note: (`-fropi`/`-frwpi` is not available for this code; instead: link at 0, keep `--emit-relocs`, a
    tool turns the R_ARM_ABS32 relocations into a compact table appended to the image).
-6. Bootstrap (gap code): restore sites → `pget_mpl(3, size)` → read `NOVA.BIN` → apply relocations → clean D-cache,
+6. DONE (not yet run anywhere) `tools/g7recover/boot/g7boot.c` -> GX80LDR.BIN 1,382 B, _end 0x3d9d0: restores only
+   sites that branch into the veneer area, clears veneers, starts a task; the task checks the header, requires each
+   pool's largest free block to keep a margin (64/32/16 KiB), allocates (+64, 64-aligned), loads, relocates, verifies the
+   checksum, zero-fills BSS + far blocks, cleans caches, calls NOVA's entry; any failure releases the blocks.
+   Status in g7boot_st (USB-readable). Next: emulate it (Unicorn, as emu.py does for the GX80) before hardware.
+   Original note: Bootstrap (gap code): restore sites → `pget_mpl(3, size)` → read `NOVA.BIN` → apply relocations → clean D-cache,
    invalidate I-cache → call NOVA's entry.
 7. Hardware tests, step by step, only with the owner's go-ahead.
