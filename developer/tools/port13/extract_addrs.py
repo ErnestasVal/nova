@@ -217,7 +217,7 @@ def collect(mod):
         p = os.path.join(mod, fn)
         if os.path.exists(p): files.append((p, fn))
     # version-independent by design (they hold the addresses of BOTH firmware versions): never extracted / rewritten
-    SKIP = ('src/fwid.h', 'src/fwdisp.c', 'fwdisp.ld')
+    SKIP = ('src/fwid.h', 'src/fwdisp.c', 'fwdisp.ld', 'src/g7_state.h', 'src/g7_addr.h')   # G7 port: G7-only values
     files = [(p, rel) for p, rel in files if rel not in SKIP and not rel.startswith('test/fw/')]
     rows = []; texts = {}
     for p, rel in files:

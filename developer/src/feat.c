@@ -1,6 +1,9 @@
 /* NOVA features. Everything here changes RAM only (firmware image in RAM, never flash or EEPROM) and can be undone. */
 #include "s9menu.h"                                 /* S9: */
 #include "feat.h"
+#ifdef NOVA_G7
+#include "g7_addr.h"                               /* G7 port: G7 firmware addresses */
+#endif
 #include "hud.h"                                   /* b19: start-up chip only while the HUD composes */
 #include "gfx.h"
 #include "menu.h"
@@ -1201,7 +1204,7 @@ static int cfg_write_safe_now(int open)                                 /* the c
      * has been pressed for 4 s, and at once when the menu closes. */
     if (open) return 0;                          /* b26: no card writes while a NOVA menu is open (menus froze on the camera, b25); saved at once when it closes */
 #ifdef NOVA_G7
-    if (s9_native_active() || p_recording() || p_peek32(0x01b6d8ec) != 1) return 0;   /* G7 st_ui_app (src/g7_state.h) */
+    if (s9_native_active() || p_recording() || p_peek32(G7_UI_APP) != 1) return 0;   /* G7 st_ui_app (src/g7_addr.h) */
 #else
     if (s9_native_active() || p_recording() || p_peek32(0x01d6dbd4) != 1) return 0;
 #endif

@@ -8,6 +8,67 @@
 #define DSB() __asm volatile("dsb sy" ::: "memory")
 
 /* ---------------- firmware facts (v1.2) ---------------- */
+#ifdef NOVA_G7                     /* G7 port (M1): the same facts on the DMC-G7, from g7_addr.h */
+#include "g7_addr.h"
+#define SWAP_SITE   G7_SWAP_SITE
+#define SWAP_CONT   G7_SWAP_CONT
+#define SWAP_LIT    G7_SWAP_LIT
+#define SWAP_LIT_ASM  G7_SWAP_LIT_ASM
+#define SWAP_CONT_ASM G7_SWAP_CONT_ASM
+static const u8 SWAP_ORIG[4] = { 0x40, 0x4a, 0x70, 0xb5 };   /* same prologue word on the G7 */
+#define VIS_SITE    G7_VIS_SITE
+static const u8 VIS_ORIG[4]  = G7_VIS_ORIG;
+#define VIS_APPLY   G7_VIS_APPLY
+#define SRC_SITE0   G7_SRC_SITE0
+#define SRC_SITE1   G7_SRC_SITE1
+static const u8 SRC_ORIG0[4] = G7_SRC_SITE0_ORIG;
+static const u8 SRC_ORIG1[4] = G7_SRC_SITE1_ORIG;
+#define SET_SRC     G7_SET_SRC
+#define LOCK13_ACQ  G7_LOCK_ACQ
+#define LOCK13_REL  G7_LOCK_REL
+#define LOCK_ID     G7_LOCK_ID
+#define VIS_REAPPLY G7_VIS_REAPPLY
+#define VIS_DMODE   G7_VIS_DMODE
+#define EGL_WAIT_CLIENT G7_EGL_WAIT_CLIENT
+#define DC_CLEAN_INV ((void (*)(void *, u32))G7_DC_CLEAN_INV)
+#define OSD0        G7_OSD0
+#define OSD1        G7_OSD1
+#define OSD_STRIDE  G7_OSD_STRIDE
+#define SCR_LCD     G7_SCR_LCD
+#define SCR_TV      G7_SCR_TV
+#define TVSCREEN    G7_TVSCREEN
+#define SHADOW_D    G7_SHADOW_D
+#define UI_APP      G7_UI_APP
+#define REC_LO      G7_REC_LO
+#define REC_HI      G7_REC_HI
+#define RET_BEGIN_LCD   G7_RET_BEGIN_LCD
+#define RET_BEGIN_TV    G7_RET_BEGIN_TV
+#define RET_PRESENT_LCD G7_RET_PRESENT_LCD
+#define RET_PRESENT_TV  G7_RET_PRESENT_TV
+#define RET_RESYNC_LCD  G7_RET_RESYNC_LCD
+#define RET_RESYNC_TV   G7_RET_RESYNC_TV
+#define WRAP_BL     G7_SWAP_WRAP_BL
+#define WRAP_BL_H0  G7_SWAP_WRAP_BL_H0
+#define WRAP_BL_H1  G7_SWAP_WRAP_BL_H1
+#define WRAP_FN     G7_SWAP_WRAP
+#define EGL_WAIT_FN (G7_EGL_WAIT_CLIENT & ~1u)
+#else
+#define SWAP_LIT_ASM  "0x03c05bf0"
+#define SWAP_CONT_ASM "0x0096440d"
+#define LOCK_ID     0x13
+#define REC_LO      0x03c00000u
+#define REC_HI      0x03e14000u
+#define RET_BEGIN_LCD   0x9721dc
+#define RET_BEGIN_TV    0x9721f0
+#define RET_PRESENT_LCD 0x972532
+#define RET_PRESENT_TV  0x972546
+#define RET_RESYNC_LCD  0x97264e
+#define RET_RESYNC_TV   0x97269a
+#define WRAP_BL     0x972e68
+#define WRAP_BL_H0  0xf7f1
+#define WRAP_BL_H1  0xface
+#define WRAP_FN     0x972e5a
+#define EGL_WAIT_FN 0x98b31e
 #define SWAP_SITE   0x964408u      /* pb1: ldr r2,[pc,#0x100] (=0x3c05bf0); push {r4,r5,r6,lr}  -- swap funnel */
 #define SWAP_CONT   0x96440du      /* continue at 0x96440c (subs r2,#0x14 ...) */
 #define SWAP_LIT    0x03c05bf0u    /* the literal the displaced ldr loads */
@@ -34,6 +95,7 @@ static const u8 SRC_ORIG1[4] = { 0x5d, 0xf7, 0xed, 0xde };
 #define TVSCREEN    0x03c0543cu    /* s32: -1 = no TV/HDMI */
 #define SHADOW_D    0x01d93640u    /* register shadow, LCD block +0x120: UI-plane source address (bus handle) */
 #define UI_APP      0x01d6dbd4u
+#endif
 
 /* ---------------- state ---------------- */
 /* readable over USB by symbol (live tools / map/display-ownership.md §6): disp_st (counters), disp_state_v, disp_F */
@@ -79,8 +141,8 @@ __asm__(
     "  ldr r12, 3f\n"
     "  bx r12\n"
     "  .align 2\n"
-    "2: .word 0x03c05bf0\n"
-    "3: .word 0x0096440d\n"
+    "2: .word " SWAP_LIT_ASM "\n"
+    "3: .word " SWAP_CONT_ASM "\n"
     /* source-write shims: replace 'bl 0xd027a' at 0x970f78 / 0x97249c; r0 = struct, r1 = cb */
     "  .global disp_src_tramp0\n  .thumb_func\n"
     "disp_src_tramp0:\n  movs r2, #0\n  b.w disp_setsrc\n"
@@ -104,7 +166,7 @@ static int same4(u32 a, const u8 *b) { for (int i = 0; i < 4; i++) if (p_peek8(a
 static u32 rec_of(u32 scr)
 {
     u32 s = p_peek32(scr + 0x2c);
-    if (s < 0x03c00000u || s >= 0x03e14000u || (s & 3)) return 0;
+    if (s < REC_LO || s >= REC_HI || (s & 3)) return 0;
     u32 a = p_peek32(s + 0x10) & ~0x10000000u, b = p_peek32(s + 0x14) & ~0x10000000u;
     if (!((a == OSD0 && b == OSD1) || (a == OSD1 && b == OSD0))) return 0;
     return s;
@@ -116,9 +178,9 @@ static int tv_on(void) { return (int)p_peek32(TVSCREEN) != -1; }
 static int site_of(u32 lr)
 {
     switch (lr & ~1u) {
-    case 0x9721dc: return DSC_BEGIN_LCD;   case 0x9721f0: return DSC_BEGIN_TV;
-    case 0x972532: return DSC_PRESENT_LCD; case 0x972546: return DSC_PRESENT_TV;
-    case 0x97264e: return DSC_RESYNC_LCD;  case 0x97269a: return DSC_RESYNC_TV;
+    case RET_BEGIN_LCD: return DSC_BEGIN_LCD;     case RET_BEGIN_TV: return DSC_BEGIN_TV;
+    case RET_PRESENT_LCD: return DSC_PRESENT_LCD; case RET_PRESENT_TV: return DSC_PRESENT_TV;
+    case RET_RESYNC_LCD: return DSC_RESYNC_LCD;   case RET_RESYNC_TV: return DSC_RESYNC_TV;
     }
     return DSC_OTHER;
 }
@@ -127,9 +189,9 @@ static void viol(volatile u32 *which) { (*which)++; DS.violations++; }
 static void vis_reapply(int out)
 {
     u32 ctx = 0;
-    ((void (*)(u32, u32 *))LOCK13_ACQ)(0x13, &ctx);
+    ((void (*)(u32, u32 *))LOCK13_ACQ)(LOCK_ID, &ctx);
     ((void (*)(u32, u32, u32))VIS_REAPPLY)((u32)out, 0, 1);
-    ((void (*)(u32, u32 *))LOCK13_REL)(0x13, &ctx);
+    ((void (*)(u32, u32 *))LOCK13_REL)(LOCK_ID, &ctx);
     DS.vis_reapplies++;
 }
 static void vis_reapply_all(void) { vis_reapply(0); if (tv_on()) vis_reapply(1); }
@@ -156,7 +218,7 @@ int disp_swap_pre(u32 eglsurf, u32 *idxp, u32 caller)
     int si = site_of(caller); DS.calls[si]++;
     u32 rl = rec_of(SCR_LCD), rt = p_peek32(SCR_TV + 0x2c);
     int lcd = rl && p_peek32(rl + 4) == eglsurf;
-    int tv = !lcd && rt && (rt & 3) == 0 && rt >= 0x03c00000u && rt < 0x03e14000u && p_peek32(rt + 4) == eglsurf;
+    int tv = !lcd && rt && (rt & 3) == 0 && rt >= REC_LO && rt < REC_HI && p_peek32(rt + 4) == eglsurf;
     u32 now = p_ticks();
     if (state != DISP_STOCK) {
         u32 age = now - hb; if (age > DS.hb_age_max) DS.hb_age_max = age;
@@ -169,7 +231,7 @@ int disp_swap_pre(u32 eglsurf, u32 *idxp, u32 caller)
         }
         if (!go) {                                                        /* frozen: no buffer exchange, index unchanged */
             u32 r = lcd ? rl : (tv ? rt : 0);
-            if (!r) { u32 s = p_peek32(SCR_LCD + 0x2c); if (s >= 0x03c00000u && s < 0x03e14000u && !(s & 3) && p_peek32(s + 4) == eglsurf) r = s; }   /* review: never store a made-up index 0 */
+            if (!r) { u32 s = p_peek32(SCR_LCD + 0x2c); if (s >= REC_LO && s < REC_HI && !(s & 3) && p_peek32(s + 4) == eglsurf) r = s; }   /* review: never store a made-up index 0 */
             *idxp = r ? p_peek16(r + 0xe) : 0;
             if (disp_sync_on) ((u32 (*)(void))EGL_WAIT_CLIENT)();       /* flush the GPU queue as the swap would have */
             DS.suppressed[si]++;
@@ -322,8 +384,8 @@ int disp_install(void)
     if (!(same4(SWAP_SITE, SWAP_ORIG) || same4(SWAP_SITE, b0)) || p_peek32(SWAP_SITE + 0x104) != SWAP_LIT) return -1;  /* ldr r2,[pc,#0x100] -> 0x96450c */
     if (!(same4(VIS_SITE, VIS_ORIG) || same4(VIS_SITE, b1))) return -2;
     if (!(same4(SRC_SITE0, SRC_ORIG0) || same4(SRC_SITE0, b2)) || !(same4(SRC_SITE1, SRC_ORIG1) || same4(SRC_SITE1, b3))) return -3;
-    if (p_peek16(0x972e68) != 0xf7f1 || p_peek16(0x972e6a) != 0xface || p_peek16(0x972e5a) != 0xb538) return -4;   /* bl 0x964408; push {r3,r4,r5,lr} */
-    if ((p_peek32(0x98b31e) & 0xffff) != 0xb570) return -5;                                    /* eglWaitClient */
+    if (p_peek16(WRAP_BL) != WRAP_BL_H0 || p_peek16(WRAP_BL + 2) != WRAP_BL_H1 || p_peek16(WRAP_FN) != 0xb538) return -4;   /* bl 0x964408; push {r3,r4,r5,lr} */
+    if ((p_peek32(EGL_WAIT_FN) & 0xffff) != 0xb570) return -5;                                    /* eglWaitClient */
     if (!rec_of(SCR_LCD)) return -6;
     state = DISP_STOCK; rel_req = 0; F = 0; dead = 0; DS.magic = 0x50534944u;
     installed = 1; DMB();
