@@ -110,3 +110,39 @@ then zeros) don't match the program image. Whatever owns the region, it is not a
 **The program tail is rejected as `load_addr`** (`build_loader.py` now refuses `0x7a3000`). There is no
 validated G7 load region. Next steps are static: a small reserved gap the firmware never touches, or a split
 load (code and working memory in separately validated places).
+
+## Static search for a load region (2026-12-27): the 0x3c518..0x3f000 gap
+**Startup table.** The firmware's ARM startup table (G7 `0x3bf60`, GX80 `0x3c508`; handler `0x200c4` = copy,
+`0x200e0` = zero-fill) lists every RAM region set up at boot:
+
+| src | dst | len | kind |
+|---|---|---|---|
+| `0x3c104` | `0x1b00000` | `0x414` | copy |
+| `0x73771c` | `0x1b20000` | `0x6b7d8` | copy |
+| `0xb43410` | `0x3500000` | `0x6dc48` | copy |
+| `0xef9e28` | `0x3720000` | `0x24fd00` | copy |
+| `0x13b4e54` | `0x3f64000` | `0x2b5a0` | copy |
+| (`0x3c518`) | `0x1b00414` | `0x1b280` | zero |
+| (`0x3c518`) | `0x3400000` | `0x9d0` | zero |
+
+The GX80 table has the same shape. On the GX80, `0x7707ec..0x7dd3ec` is copied out at boot and its FAR/NOVA
+region sits right after it, which is why the GX80's image tail is free.
+
+**Gaps examined:**
+- `0x55000..0xa0000` (300 KiB of `0xFF`, same address in both firmwares): **REJECTED.** G7 `0x2ea8c0` (=
+  GX80 `0x318198`) sets up a chain of runtime buffers there: `0x55000`, `0x59000` (+0x4000), `0x80800`
+  (+0x27800), `0x84800`, `0x84c00`.
+- `0x7a2ef4..0x820000` (the tail): **REJECTED** (live evidence above).
+- **`0x3c518..0x3f000` (10.7 KiB): CANDIDATE.** It starts exactly where the last startup source ends
+  (`0x3c104+0x414`), and no startup step writes it. Of the 685 firmware words with values in
+  `0x3c518..0x40000`, none is a real pointer into it: they are startup-table entries, masks, size constants,
+  or a `tbb` jump table misread as code. It has the same layout as the GX80 area that holds the proven-safe
+  loader blob (`0x3f000`), loader status (`0x3f100`) and NOVA USB mailbox (`0x3f140`).
+  Limit: service-mode reads below `0x4c0000` hang, so this gap **can't be checked live**. Validation is
+  static only.
+
+**Fit:** the headless M0 prototype (`../m0/`, fixed LUT, no UI) is a 1,074 B file + 5.1 KiB BSS, ending at
+`0x3e844` when loaded at `0x3d000` (the task stack is kernel-allocated, `stk = NULL`). `build_loader.py
+--load-addr 0x3d000 --max-len 0x2000` makes a loader that reads at most 8 KiB, so the read can never reach
+the blob. `--max-len` re-encodes the blob's `mov.w r2,#0x100000`, and the builder refuses any window that
+overlaps `0x3f000`. Full NOVA cannot fit here; this is an M0-only home.

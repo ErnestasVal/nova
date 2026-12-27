@@ -1,6 +1,6 @@
 {
  "blob_addr": 258048,
- "blob": "7fb588b01a4c1b4ee0680130e060684613a10222002380f2d9f82060d8b9684631464ff4801280f257f960600546684680f24bf90c2d0edb30680f4988420ad130462946cef366ebcef3eeeb06f1090120468847a06008b0bde87f406ef2c8be613a5c475838304c44522e42494e000000f103000000000047584c44ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000",
+ "blob": "7fb588b01a4c1b4ee0680130e060684613a10222002380f2d9f82060d8b9684631464ff4005280f257f960600546684680f24bf90c2d0edb30680f4988420ad130462946cef366ebcef3eeeb06f1090120468847a06008b0bde87f406ef2c8be613a5c475838304c44522e42494e000000f1030000d0030047584c44ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000",
  "hooks": [
   {
    "addr": "0x2ae51e",
@@ -8,7 +8,7 @@
    "new": "90f56ffd"
   }
  ],
- "load_addr": 0,
- "max_len": 1048576,
- "_WARNING": "load_addr NOT SET. 0x800000/0x1db0000/0xf20000 are all proven unsafe on the G7 (see MEMMAP.md). No >=1 MB reserved gap found yet; only the ~500 KiB program tail (0x7a2ef4..0x820000) is confirmed safe. Run build_loader.py --load-addr <validated> once a safe region is established. NOT flash-ready."
+ "load_addr": 249856,
+ "max_len": 8192,
+ "_WARNING": "NOT FLASH-READY. 0x3d000 (gap 0x3c518..0x3f000) is validated STATICALLY only: not a startup copy/zero target, no code pointers into it, same layout as the GX80 loader area. Service-mode reads below 0x4c0000 hang, so it cannot be checked live. Flashing needs the owner's go-ahead."
 }

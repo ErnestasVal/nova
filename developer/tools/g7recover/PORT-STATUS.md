@@ -55,7 +55,11 @@ touch→an empty record.
   `0xf0812` are instruction-identical; LUT-section writers GX80 `0xe6194`/`0xe6082` → G7 `0xf0164`/`0xf0052`
   have 0 differing instructions, all immediates the same (sub-lattices `0x200…0xa70`, signature `+0xb70`);
   section base `#0x14e4` is used at the same 5 sites; image stride `0x843` words. `lut3d.c` transfers unchanged.
-- **BLOCKER (confirmed): the program tail is REJECTED as load_addr** (live contents aren't the image; its reads hang at some times and not others: `loader/MEMMAP.md`). No validated G7 load region exists.
+- **Load region for M0 found statically: `0x3d000` in the gap `0x3c518..0x3f000`** (next to the loader blob,
+  same layout as the GX80's proven loader area; not written at startup, nothing points into it). The headless M0
+  prototype (`m0/`) is 6.2 KiB total and fits with 1.9 KiB spare; `loader_g7.json` regenerated for `0x3d000` with an
+  8 KiB read limit. Static validation only: this area can't be read in service mode. Details: `loader/MEMMAP.md`.
+- - **BLOCKER (confirmed): the program tail is REJECTED as load_addr** (live contents aren't the image; its reads hang at some times and not others: `loader/MEMMAP.md`). No validated G7 load region exists.
 - (earlier note) **the program tail is not proven safe.** In live view `0x7a2000..0x820000` reads all `0x00`
   (the image and the earlier service-mode probe show `0xFF`), so the firmware writes it after boot. No
   `load_addr` is validated. See `loader/MEMMAP.md` (2026-12-27 section).

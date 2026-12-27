@@ -10,6 +10,7 @@ from pathlib import Path
 
 BLOB_ADDR = 0x3f000
 LOAD_ADDR_LITERAL = 0x74   # blob offset of the load_addr literal (ldr r6,[pc] target)
+MAXLEN_INSN = 0x22         # blob offset of "mov.w r2, #0x100000" (the fs_read length)
 # GX80 uses load_addr 0x800000; that is INVALID on the G7 (0x820000+ is live firmware -- MEMMAP.md).
 # The two large "free" regions also turned out to be UNSAFE buffer memory under static analysis:
 #   0x1db0000 overlaps a configured image/DMA buffer (0x1e00000 + size); 0xf20000 is heavy config memory.
@@ -50,8 +51,23 @@ def enc_branch(pc: int, target: int, kind: str) -> bytes:
     return struct.pack("<HH", hw1, hw2)
 
 
+def enc_mov_w(rd: int, value: int) -> bytes:
+    """Thumb-2 MOV.W rd, #value (T2, modified immediate): only the rotated-8-bit-constant form."""
+    for rot in range(8, 32):
+        imm8 = ((value << rot) | (value >> (32 - rot))) & 0xFFFFFFFF   # rotate left = undo ror
+        if imm8 < 0x100 and imm8 & 0x80:
+            i, imm3, a = rot >> 4, (rot >> 1) & 7, rot & 1
+            hw1 = 0xF04F | (i << 10)
+            hw2 = (imm3 << 12) | (rd << 8) | (a << 7) | (imm8 & 0x7F)
+            return struct.pack("<HH", hw1, hw2)
+    raise ValueError(f"{value:#x} is not a MOV.W modified immediate (use a power-of-two-ish size)")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--max-len", type=lambda s: int(s, 0), default=0x100000,
+                    help="bytes the loader may read (re-encodes the blob's fs_read length). Must keep "
+                         "[load_addr, load_addr+max_len) clear of the blob at 0x3f000.")
     ap.add_argument("--load-addr", type=lambda s: int(s, 0), required=True,
                     help="RAM base to load NOVA into. 0x800000 is INVALID on the G7; use a validated "
                          "free region (see MEMMAP.md). Candidates: 0x1db0000, 0xf20000.")
@@ -70,14 +86,23 @@ def main() -> int:
     for off, (kind, tgt) in SITES.items():
         blob[off:off + 4] = enc_branch(BLOB_ADDR + off, tgt, kind)
     struct.pack_into("<I", blob, LOAD_ADDR_LITERAL, a.load_addr)   # patch the load_addr literal in the blob
+    if a.load_addr < BLOB_ADDR + 0x200 and a.load_addr + a.max_len > BLOB_ADDR:
+        print(f"refusing: [{a.load_addr:#x}, +{a.max_len:#x}) overlaps the loader blob/status at {BLOB_ADDR:#x}",
+              file=sys.stderr); return 2
+    assert bytes(blob[MAXLEN_INSN:MAXLEN_INSN + 4]) == enc_mov_w(2, 0x100000), "unexpected fs_read length insn"
+    blob[MAXLEN_INSN:MAXLEN_INSN + 4] = enc_mov_w(2, a.max_len)
     out = {
         "blob_addr": BLOB_ADDR,
         "blob": bytes(blob).hex(),
         "hooks": [{"addr": hex(HOOK_ADDR), "old": HOOK_OLD,
                    "new": enc_branch(HOOK_ADDR, BLOB_ADDR, "bl").hex()}],
         "load_addr": a.load_addr,
-        "max_len": j["max_len"],
-        "_WARNING": "load_addr must be free RAM confirmed across live-view/record/playback, not just "
+        "max_len": a.max_len,
+        "_WARNING": ("NOT FLASH-READY. 0x3d000 (gap 0x3c518..0x3f000) is validated STATICALLY only: not a startup "
+                     "copy/zero target, no code pointers into it, same layout as the GX80 loader area. Service-mode "
+                     "reads below 0x4c0000 hang, so it cannot be checked live. Flashing needs the owner's go-ahead.")
+                    if a.load_addr == 0x3d000 else
+                    "load_addr must be free RAM confirmed across live-view/record/playback, not just "
                     "service mode (see MEMMAP.md). Not flash-ready until that is done.",
     }
     dst = Path(__file__).resolve().parent / "loader_g7.json"
