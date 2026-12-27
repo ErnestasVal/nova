@@ -378,8 +378,13 @@ int disp_install(void)
 {
     if (installed) return 1;
     u8 b0[4], b1[4], b2[4], b3[4];
-    if (enc_b(SWAP_SITE, (u32)&disp_swap_tramp, 0, b0) || enc_b(VIS_SITE, (u32)&disp_vis_hook, 1, b1) ||
-        enc_b(SRC_SITE0, (u32)&disp_src_tramp0, 1, b2) || enc_b(SRC_SITE1, (u32)&disp_src_tramp1, 1, b3)) return -7;
+    u32 t0 = p_hook_target((u32)&disp_swap_tramp), t1 = p_hook_target((u32)&disp_vis_hook),        /* G7: veneers in the gap */
+        t2 = p_hook_target((u32)&disp_src_tramp0), t3 = p_hook_target((u32)&disp_src_tramp1);
+#ifdef NOVA_G7
+    if (!t0 || !t1 || !t2 || !t3) return -7;
+#endif
+    if (enc_b(SWAP_SITE, t0, 0, b0) || enc_b(VIS_SITE, t1, 1, b1) ||
+        enc_b(SRC_SITE0, t2, 1, b2) || enc_b(SRC_SITE1, t3, 1, b3)) return -7;
     /* each site must hold the original bytes, or exactly our own patch (warm restart that kept part of the image) */
     if (!(same4(SWAP_SITE, SWAP_ORIG) || same4(SWAP_SITE, b0)) || p_peek32(SWAP_SITE + 0x104) != SWAP_LIT) return -1;  /* ldr r2,[pc,#0x100] -> 0x96450c */
     if (!(same4(VIS_SITE, VIS_ORIG) || same4(VIS_SITE, b1))) return -2;

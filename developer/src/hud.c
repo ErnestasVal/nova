@@ -12,6 +12,28 @@
 /* night 4: the compositing point moved from the present 0x966d08 to the swap funnel 0x964408 (disp.c): every buffer
  * exchange of the UI surface, including the frame-begin swap 0x973d88 -> 0x966cf0 -> 0x9720e4 that never passed 0x966d08,
  * now carries the HUD composition. */
+#ifdef NOVA_G7                     /* G7 port (M1): the same facts on the DMC-G7 (g7_addr.h); no settings S/S2 reads */
+#include "g7_addr.h"
+#define OSD0        G7_OSD0
+#define OSD1        G7_OSD1
+#define OSD_STRIDE  G7_OSD_STRIDE
+#define SCRTAB      G7_SCR_LCD
+#define SHADOW_D    G7_SHADOW_D
+#define TVSCREEN    G7_TVSCREEN
+#define UI_APP      G7_UI_APP
+#define UI_SCREEN   G7_UI_SCREEN
+#define UI_MSG      G7_UI_MSG
+#define EGL_WAIT_CLIENT G7_EGL_WAIT_CLIENT
+#define DC_CLEAN_INV ((void (*)(void *, u32))G7_DC_CLEAN_INV)
+#define TOUCH_REC   G7_TOUCH_HIT
+#define TOUCH_N     22
+#define D_BASE      G7_HUD_3DFCE90
+#define REC_LO      G7_REC_LO
+#define REC_HI      G7_REC_HI
+#define HUD_NO_SETTINGS 1          /* the G7 settings S/S2 layout is not mapped: DISP mode, movie/rec/LVF, aspect unknown */
+#else
+#define REC_LO      0x03c00000u
+#define REC_HI      0x03e14000u
 #define OSD0        0x0564cd00u
 #define OSD1        0x059d0d00u
 #define OSD_STRIDE  5120u          /* bytes (1280 px) */
@@ -27,6 +49,7 @@
 #define TOUCH_N     22
 #define D_BASE      0x03dfce90u    /* pb1 drawing mirror (header + S2 copy) */
 #define DISP_MODE   (0x01f600c8u + 0x197)   /* S+0x197 DISP. mode */
+#endif
 
 /* ---------------- state ---------------- */
 static hud_elem E[HUD_MAX];
@@ -56,7 +79,7 @@ static void lock_rel(void) { DMB(); hlock = 0; DMB(); }
 static u32 surf_rec(void)
 {
     u32 s = p_peek32(SCRTAB + 0x2c);
-    if (s < 0x03c00000u || s >= 0x03e14000u || (s & 3)) return 0;
+    if (s < REC_LO || s >= REC_HI || (s & 3)) return 0;
     u32 a = p_peek32(s + 0x10) & ~0x10000000u, b = p_peek32(s + 0x14) & ~0x10000000u;
     if (!((a == OSD0 && b == OSD1) || (a == OSD1 && b == OSD0))) return 0;
     return s;
@@ -104,7 +127,9 @@ static int hidden_reason_now(void)
     if (scr != 0x1001) return HUD_HIDE_SCREEN;
     if (p_peek8(D_BASE) || p_peek8(D_BASE + 1) || p_peek8(D_BASE + 2) || p_peek16(D_BASE + 4) || p_peek16(D_BASE + 6) != 0x1001)
         return HUD_HIDE_SCREEN;                                          /* pb1 'plain live view' gate (0x9db852, 0x9e3790): no overlay/popup */
+#ifndef HUD_NO_SETTINGS
     if (p_peek8(DISP_MODE) == 10) return HUD_HIDE_SCREEN;                /* monitor-info black screen */
+#endif
     if (p_peek16(UI_MSG) != 0) return HUD_HIDE_MESSAGE;                  /* firmware message/toast up */
     if (!surf_rec()) return HUD_HIDE_NOSURF;
     return HUD_HIDE_NONE;
@@ -289,6 +314,9 @@ static const pos C_SCOPE[]       = { { 384, 116 }, { 384,   8 }, { 208, 224 } };
 int hud_style(void)
 {
     if (p_peek32(UI_APP) != 1 || p_peek16(UI_SCREEN) != 0x1001) return 0;
+#ifdef HUD_NO_SETTINGS
+    return HUD_ST_LIVE;                                                  /* G7: plain live view, info on, monitor style */
+#else
     int st = HUD_ST_LIVE, m = p_peek8(DISP_MODE);
     if (m == 0 || m == 10 || m == 11) st |= HUD_ST_INFO_OFF;
     if (m == 11 || m == 12 || m == 13) st |= HUD_ST_GAUGE;
@@ -300,10 +328,15 @@ int hud_style(void)
     if (p_peek8(S2_BASE + 0x24)) st |= HUD_ST_LVF;
     if (p_peek8(S_BASE + ((st & HUD_ST_LVF) ? 0x1c1 : 0x1c2)) == 0) st |= HUD_ST_VF_STYLE;
     return st;
+#endif
 }
 void hud_image_rect(int *x0, int *y0, int *x1, int *y1)
 {
+#ifdef HUD_NO_SETTINGS
+    u16 asp = 0x100;                                                     /* G7: aspect not mapped yet, assume 4:3 */
+#else
     u16 asp = p_peek16(S2_BASE + 0x67c);                                 /* 0x100 4:3, 0x200 3:2, 0x300 16:9, 0x400 1:1 */
+#endif
     switch (asp) {                                                       /* monitor style (px, from the table at 0x3dfc1ac) */
     case 0x200: *x0 = 0;   *y0 = 0;  *x1 = 720; *y1 = 480; break;
     case 0x300: *x0 = 0;   *y0 = 38; *x1 = 720; *y1 = 442; break;

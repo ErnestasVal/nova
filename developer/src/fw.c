@@ -21,7 +21,12 @@
 #include "disp.h"                                   /* night 4: display ownership */
 #include "usbcam.h"
 #include "can.h"
+#ifdef NOVA_G7
+#include "g7_addr.h"                               /* G7 port: G7 firmware addresses */
+#include "g7_fwid.h"                               /* G7 port: firmware identity (G7 fw 2.2 -> 22) */
+#else
 #include "fwid.h"                                  /* port13: firmware identity (v1.2 / v1.3 builds) */
+#endif
 #include "g9ports.h"   /* G9P */
 #include "s9menu.h"                                 /* S9: */
 #include "boot.h"
@@ -29,13 +34,48 @@
 #include "unhook.h"                                /* b18: warm-restart journal + unhook */
 int ovl_init(void); void ovl_tick(u32 now); void ovl_menu(int open); void ovl_band_claim(void); int ovl_ready(void);
 void pages_init(void);
+#ifdef NOVA_G7                             /* G7 port: g7_addr.h */
+#define OSD0 G7_OSD0
+#define OSD1 G7_OSD1
+#define OSD_STRIDE G7_OSD_STRIDE
+#define KEY_SITE G7_KEY_SITE
+#define KEY_SITE_ORIG G7_KEY_SITE_ORIG
+#define FW_REDRAW G7_UI_REDRAW
+#define KEY_SCAN G7_KEY_SCAN
+#define FW_REF_MPL G7_REF_MPL
+#define FW_PGET_MPL G7_PGET_MPL
+#define FW_REL_MPL G7_REL_MPL
+#define FW_FS_REMOVE G7_FS_REMOVE
+#define FW_FS_LSEEK G7_FS_LSEEK
+#define FW_SCRTAB G7_SCR_LCD
+#define FW_KS G7_ST_KS
+#define FW_TCB G7_TCB_BASE
+#define IP_SITE G7_IP_SITE
+#define IP_SITE_H0 G7_IP_SITE_H0
+#define IP_SITE_H1 G7_IP_SITE_H1
+#define IP_ORIG G7_IP_ORIG
+#else
 #define OSD0 0x0564cd00u
 #define OSD1 0x059d0d00u
 #define OSD_STRIDE 5120
-#define BAND_H 48
 #define KEY_SITE 0x1651da
+#define KEY_SITE_ORIG 0xfed2f7ffu
 #define FW_REDRAW 0x002bd114u                  /* night 4: UI redraw request (menu handler tail), used at the hand-back */
 #define KEY_SCAN 0x164f82
+#define FW_REF_MPL 0x33c68u
+#define FW_PGET_MPL 0x2ea1cu
+#define FW_REL_MPL 0x2f244u
+#define FW_FS_REMOVE 0x2da8a6u
+#define FW_FS_LSEEK 0x317902u
+#define FW_SCRTAB 0x3dc3058
+#define FW_KS 0x01fc88bc
+#define FW_TCB 0x01d004b4u
+#define IP_SITE 0xe6842
+#define IP_SITE_H0 0xf010
+#define IP_SITE_H1 0xfbef
+#define IP_ORIG {0x10, 0xf0, 0xef, 0xfb}
+#endif
+#define BAND_H 48
 typedef struct { u32 magic, version, task_id, loops, frames, keys_seen, hook_ok, heartbeat, open, last_draw_ms, last_present_ms, err, raw_keys, scans, t_draw, t_present, t_flush, bands_sent, front, raw_keys_boot; } nova_state;
 #define S nova_S                           /* one unambiguous symbol name for the PC tools */
 static nova_state S;                       /* also read by the PC tools through the symbol file */
@@ -101,6 +141,24 @@ void p_code_patch(u32 addr, const u8 *b, u32 n)
     dcache_clean((void *)(addr & ~0x3fu), 0x80); nv_icache_all();
 }
 u32 p_call(u32 fn, u32 a, u32 b, u32 c, u32 d) { return ((u32 (*)(u32, u32, u32, u32))fn)(a, b, c, d); }
+/* Branch target for a hook site. GX80: NOVA is within bl/b.w reach (+-16 MiB) of every site: the trampoline itself.
+ * G7: NOVA lives in a pool-3 block (~0x27e....), out of reach; each trampoline gets a veneer in the gap below the
+ * loader (G7_VENEER_BASE, within reach of every site): ldr.w pc, [pc, #0]; .word target. lr is left untouched. */
+#ifdef NOVA_G7
+u32 p_hook_target(u32 dst)
+{
+    volatile u32 *v = (volatile u32 *)G7_VENEER_BASE;
+    int i;
+    for (i = 0; i < G7_VENEER_N; i++) {
+        if (v[2 * i] == 0xf000f8dfu && v[2 * i + 1] == (dst | 1)) return (u32)&v[2 * i];   /* already there */
+        if (v[2 * i] != 0xf000f8dfu) break;                                                /* first free slot */
+    }
+    if (i == G7_VENEER_N) return 0;                                                          /* caller refuses on 0 */
+    v[2 * i + 1] = dst | 1; v[2 * i] = 0xf000f8dfu;                                          /* ldr.w pc, [pc, #0] */
+    dcache_clean((void *)((u32)&v[2 * i] & ~0x3fu), 0x40); nv_icache_all();
+    return (u32)&v[2 * i];
+}
+#endif
 void p_log(const char *s) { (void)s; }
 /* b20: no NOVA file access while the camera records, or for FS_QUIET_MS after a recording ended (the camera closes /
  * recovers the movie then; a NOVA fs call blocked inside the file system on the camera, dumps/b4_hw/stack_e34.bin).
@@ -136,7 +194,7 @@ int p_file_write(const char *path, const void *src, u32 len)
     fs_file f; if (fs_open(&f, path, 1, 1)) return -1;
     int n = fs_write(&f, src, len); fs_close(&f); S.heartbeat = 0; return n;
 }
-int p_file_remove(const char *path) { if (!nova_fs_ok()) return -1; return ((int (*)(const char *))(0x2da8a6u | 1))(path) == 0 ? 0 : -1; }   /* fs_remove (map/system-api.md 4.3) */
+int p_file_remove(const char *path) { if (!nova_fs_ok()) return -1; return ((int (*)(const char *))(FW_FS_REMOVE | 1))(path) == 0 ? 0 : -1; }   /* fs_remove (map/system-api.md 4.3) */
 int p_fopen(const char *path) { if (!nova_fs_ok()) return -1; if (g_stream_open) { fs_close(&g_stream); g_stream_open = 0; } if (fs_open(&g_stream, path, 2, 0)) return -1; g_stream_open = 1; return 0; }
 int p_fread(void *dst, u32 len) { S.heartbeat = 0; disp_alive(); return g_stream_open ? fs_read(&g_stream, dst, len) : -1; }   /* long reads must not look like a dead task to the key hook */
 void p_fclose(void) { if (g_stream_open) { fs_close(&g_stream); g_stream_open = 0; } }
@@ -151,7 +209,7 @@ int p_fseek(u32 off)
 int p_fsize(void)
 {
     if (!g_stream_open) return -1;
-    long long (*sk)(fs_file *, int, long long, int) = (long long (*)(fs_file *, int, long long, int))(0x317902u | 1);
+    long long (*sk)(fs_file *, int, long long, int) = (long long (*)(fs_file *, int, long long, int))(FW_FS_LSEEK | 1);
     long long r = sk(&g_stream, 0, 0, 2);
     if ((u32)((unsigned long long)r >> 32) != 0 || (u32)r >= 0x80000000u) return -1;
     if (p_fseek(0)) return -1;
@@ -166,13 +224,13 @@ void *p_lease(u32 size)
 {
     u32 r[3] = {0, 0, 0}; void *p = 0;
     if (lease_p || st_recording()) { nova_lease_stats[1]++; return 0; }
-    if (p_call(0x33c68u | 1, 3, (u32)r, 0, 0) != 0) { nova_lease_stats[1]++; return 0; }
+    if (p_call(FW_REF_MPL | 1, 3, (u32)r, 0, 0) != 0) { nova_lease_stats[1]++; return 0; }
     nova_lease_stats[3] = r[2];
     if (r[2] < size + 0x20000u) { nova_lease_stats[1]++; return 0; }
-    if (p_call(0x2ea1cu | 1, 3, size, (u32)&p, 0) != 0 || !p) { nova_lease_stats[1]++; return 0; }
+    if (p_call(FW_PGET_MPL | 1, 3, size, (u32)&p, 0) != 0 || !p) { nova_lease_stats[1]++; return 0; }
     lease_p = p; lease_n = size; nova_lease_stats[0]++; return p;
 }
-void p_unlease(void *p) { if (p && p == lease_p) { p_call(0x2f244u | 1, 3, (u32)p, 0, 0); lease_p = 0; lease_n = 0; nova_lease_stats[2]++; } }
+void p_unlease(void *p) { if (p && p == lease_p) { p_call(FW_REL_MPL | 1, 3, (u32)p, 0, 0); lease_p = 0; lease_n = 0; nova_lease_stats[2]++; } }
 static void lease_forget(void) { lease_p = 0; lease_n = 0; }     /* warm restart: the kernel re-created the pools */
 #ifdef NOVA_TEST
 int p_screenshot(void)                       /* slim: developer tool, TEST build only */
@@ -257,7 +315,10 @@ static int install_key_hook(void)
 {
     u16 *p = (u16 *)KEY_SITE;
     if ((p[0] & 0xf800) != 0xf000 || (p[1] & 0xd000) != 0xd000) return 0;      /* must be a bl */
-    u32 dst = (u32)&key_tramp & ~1u, off = dst - (KEY_SITE + 4);
+    u32 dst = p_hook_target((u32)&key_tramp) & ~1u, off = dst - (KEY_SITE + 4);
+#ifdef NOVA_G7
+    if (!dst) return 0;                                                       /* G7: no veneer slot: do not patch */
+#endif
     u32 s = (off >> 24) & 1, i1 = (off >> 23) & 1, i2 = (off >> 22) & 1; u8 b[4];
     u16 h1 = (u16)(0xf000 | (s << 10) | ((off >> 12) & 0x3ff));
     u16 h2 = (u16)(0xd000 | (((~(i1 ^ s)) & 1) << 13) | (((~(i2 ^ s)) & 1) << 11) | ((off >> 1) & 0x7ff));
@@ -284,14 +345,17 @@ void feat_ip_edit(u8 *image, u32 type);
 void ip_edit(u8 *image, u32 type) { nova_ip_calls++; nova_ip_types |= 1u << (type & 31); if (image) feat_ip_edit(image, type); }
 int p_ip_hook(int on)
 {
-    static const u8 ORIG[4] = {0x10, 0xf0, 0xef, 0xfb};                 /* bl 0xf7024 */
+    static const u8 ORIG[4] = IP_ORIG;                                  /* bl 0xf7024 (G7: bl 0xfd610) */
     if (on && !ip_hooked) {
-        if (p_peek16(0xe6842) != 0xf010 || p_peek16(0xe6844) != 0xfbef) return 0;       /* bl 0xf7024 (the site is not 4-byte aligned: read it as halfwords) */
-        u32 dst = (u32)&ip_tramp & ~1u, off = dst - (0xe6842 + 4);
+        if (p_peek16(IP_SITE) != IP_SITE_H0 || p_peek16(IP_SITE + 2) != IP_SITE_H1) return 0;       /* bl 0xf7024 (the site is not 4-byte aligned: read it as halfwords) */
+        u32 dst = p_hook_target((u32)&ip_tramp) & ~1u, off = dst - (IP_SITE + 4);
+#ifdef NOVA_G7
+        if (!dst) return 0;                                                   /* G7: no veneer slot: do not patch */
+#endif
         u32 s = (off >> 24) & 1, i1 = (off >> 23) & 1, i2 = (off >> 22) & 1; u8 b[4];
         u16 h1 = (u16)(0xf000 | (s << 10) | ((off >> 12) & 0x3ff)), h2 = (u16)(0xd000 | (((~(i1 ^ s)) & 1) << 13) | (((~(i2 ^ s)) & 1) << 11) | ((off >> 1) & 0x7ff));
-        b[0] = (u8)h1; b[1] = (u8)(h1 >> 8); b[2] = (u8)h2; b[3] = (u8)(h2 >> 8); p_code_patch(0xe6842, b, 4); ip_hooked = 1;
-    } else if (!on && ip_hooked) { p_code_patch(0xe6842, ORIG, 4); ip_hooked = 0; }
+        b[0] = (u8)h1; b[1] = (u8)(h1 >> 8); b[2] = (u8)h2; b[3] = (u8)(h2 >> 8); p_code_patch(IP_SITE, b, 4); ip_hooked = 1;
+    } else if (!on && ip_hooked) { p_code_patch(IP_SITE, ORIG, 4); ip_hooked = 0; }
     return ip_hooked;
 }
 u32 p_ip_calls(void) { return nova_ip_calls; }
@@ -325,6 +389,9 @@ int touch_after(int r)
 int p_touch_enable(int on)
 {
     static const u8 ORIG[4] = {0xed, 0xf1, 0x75, 0xfe};                 /* bl 0x3700f6 */
+#ifdef NOVA_G7
+    (void)ORIG; (void)on; return -1;                                     /* G7: touch hook site not mapped: touch stays with the camera */
+#endif
     if (on && !touch_hooked) {
         if (p_peek32(0x182408) != 0xfe75f1edu) return -1;
         u32 dst = (u32)&touch_tramp & ~1u, off = dst - (0x182408 + 4);
@@ -369,7 +436,7 @@ static void osd_flush(u32 fb, int y0, int h) { for (int y = y0; y < y0 + h; y++)
 /* the buffer the LCD shows now (map/ui-osd-drawing.md): 0 if the firmware structures do not look as expected */
 static u32 osd_front(void)
 {
-    u32 scr = p_peek32(0x3dc3058 + 0x2c); if (scr < 0x01000000u || scr >= 0x08000000u || (scr & 3)) return 0;
+    u32 scr = p_peek32(FW_SCRTAB + 0x2c); if (scr < 0x01000000u || scr >= 0x08000000u || (scr & 3)) return 0;
     u32 f = (p_peek16(scr + 0xe) == 1 ? p_peek32(scr + 0x10) : p_peek32(scr + 0x14)) & ~0x10000000u;
     return (f == OSD0 || f == OSD1) ? f : 0;
 }
@@ -453,7 +520,7 @@ static int fw_ready(void)
     return sw == 0xb5704a40u || (sw & 0xd000f800u) == 0x9000f000u;   /* b18: B.W (T4) identity bits only: J1/J2 (hw2 bits 13/11) are
                                                                                  offset bits, a backward b.w (S=1, J1=J2=1) reads 0xb8xx */
 }
-static int key_hook_site_ok(void) { return p_peek32(KEY_SITE) == 0xfed2f7ffu; }   /* bl 0x164f82, original */
+static int key_hook_site_ok(void) { return p_peek32(KEY_SITE) == KEY_SITE_ORIG; }   /* bl 0x164f82, original */
 int nova_running(void) { return nova_boot.stage >= NB_RUNNING && nova_boot.stage < NB_SKIPPED; }
 int feat_boot_chip_pending(void);
 static void boot_pump(void) { if (feat_boot_chip_pending()) {   /* b19: also before the HUD composes (installs it) */ for (int i = 0; i < 3; i++) { ovl_tick(sys_ticks()); boot_led_tick(sys_ticks()); dly_tsk(30); } } }   /* let the GUI task present a frame of the chip */
@@ -481,7 +548,7 @@ static void nova_task(u32 exinf)
     for (;;) {                                                           /* 1. wait for the firmware */
         S.loops++; S.heartbeat = 0; mailbox_service(); nova_boot.polls++;
         u32 t = sys_ticks();
-        S.raw_keys_boot = p_peek32(0x01fc88bc);                          /* safe start: DISP. held for 1 s while NOVA waits */
+        S.raw_keys_boot = p_peek32(FW_KS);                          /* safe start: DISP. held for 1 s while NOVA waits */
         if (S.raw_keys_boot & K_DISP) { if (!disp_since) disp_since = t ? t : 1; if (t - disp_since >= 1000) { nova_boot.safe = 1; nova_boot.stage = NB_SAFE; boot_led(NB_SAFE); break; } }
         else disp_since = 0;
         if (fw_ready()) { if (!stable_since) stable_since = t ? t : 1; if (t - stable_since >= READY_STABLE_MS) break; }
@@ -583,7 +650,7 @@ static T_CTSK ck;
 static int task_alive(void)
 {
     if (S.magic != MAGIC || S.task_id - 1 >= 219) return 0;
-    const u32 *tcb = (const u32 *)(0x01d004b4 + (S.task_id - 1) * 0x144);
+    const u32 *tcb = (const u32 *)(FW_TCB + (S.task_id - 1) * 0x144);
     return tcb[0] == 0x54485244 && (tcb[0xd8 / 4] == (u32)nova_task || tcb[0xd8 / 4] == (u32)nova_inert_task);
 }
 /* a word inside the loaded file: it reads 'LOAD' only right after the loader (or the PC) copied the file into RAM */
@@ -595,7 +662,7 @@ __attribute__((section(".text.entry"))) int nova_entry(void *arg)
     int fresh = nova_loadmark == 0x44414f4cu; nova_loadmark = 0;
     if (task_alive()) return 1;                                         /* card re-inserted: the loader copied the file again;
                                                                            live .data / BSS sit outside the file image (nova.ld) */
-    if ((*(volatile u32 *)0x01fc88bc) & K_DISP) return -100;            /* safe start: hold DISP. while the card mounts (also checked
+    if ((*(volatile u32 *)FW_KS) & K_DISP) return -100;            /* safe start: hold DISP. while the card mounts (also checked
                                                                            later, while NOVA waits for the camera: see nova_task) */
     int first = fresh || S.magic != MAGIC;
     int fw = fwid_detect();                                             /* port13: built for NOVA_FW; anything else -> inert */
@@ -603,7 +670,11 @@ __attribute__((section(".text.entry"))) int nova_entry(void *arg)
      * firmware back before anything else (unhook.h): with the card dispatcher this already happened before the load;
      * as a direct GX80LDR.BIN payload (or PC load) the loader's copy may already have overwritten the old code that the
      * firmware's tasks still branch into (that window cannot be closed here: use the dispatcher card). */
+#ifdef NOVA_G7
+    int uh = 0;                                                         /* G7: no journal (0x90a800 is postboot1 code); the bootstrap restores the sites */
+#else
     int uh = fw == NOVA_FW ? uh_run(fw) : 0;
+#endif
     if (first) {
         extern u32 __bss_start[], __bss_end[], __data_start[], __data_end[], __data_load[];
         for (u32 *p = __bss_start; p < __bss_end; p++) *p = 0;          /* word-wise: ~0.5 ms */
@@ -618,9 +689,13 @@ __attribute__((section(".text.entry"))) int nova_entry(void *arg)
     ck.tskatr = TA_ACT; ck.exinf = (u32)first; ck.task = nova_task; ck.itskpri = 150; ck.stksz = sizeof nova_stack; ck.stk = nova_stack;
     if (fw != NOVA_FW) { nova_boot.stage = NB_WRONGFW; nova_boot.why = 0x46570000u | (u32)fw; ck.task = nova_inert_task; }
     int id = acre_tsk(&ck); S.task_id = (u32)id;
+#ifdef NOVA_G7
+    if (0) {
+#else
     if (fw == NOVA_FW && id > 0 && id <= 219) {                         /* b18: a new journal, owned by this task */
+#endif
         volatile nj_hdr *j = (volatile nj_hdr *)NJ_AT;
-        j->n = 0; j->overflow = 0; j->gen++; j->tcb = 0x01d004b4u + ((u32)id - 1) * 0x144u; j->task_fn = (u32)nova_task;
+        j->n = 0; j->overflow = 0; j->gen++; j->tcb = FW_TCB + ((u32)id - 1) * 0x144u; j->task_fn = (u32)nova_task;
         j->inv = ~NJ_MAGIC; j->magic = NJ_MAGIC; nj_on = 1;
     }
     return id;                                                          /* nothing else here: no hook, no file, no patch */

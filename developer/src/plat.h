@@ -17,7 +17,7 @@ int   p_file_remove(const char *path);                       /* 0 = removed (fs_
  * never referenced by the firmware, NOLOAD: not part of NOVA.BIN, contents undefined at start); p_lease = a block of
  * the firmware's variable memory pool 3 while NOVA's menu is open (refused while recording or when the pool would keep
  * less than 128 KiB free); give it back with p_unlease before the menu closes. */
-#ifdef __arm__
+#if defined(__arm__) && !defined(NOVA_G7)   /* G7: no fixed FAR region (0x7dd300 is firmware RAM there): FAR = BSS in NOVA's block */
 #define FAR __attribute__((section(".far")))
 #else
 #define FAR
@@ -27,6 +27,11 @@ u32   p_peek32(u32 addr); u16 p_peek16(u32 addr); u8 p_peek8(u32 addr);
 void  p_poke32(u32 addr, u32 v); void p_poke16(u32 addr, u16 v); void p_poke8(u32 addr, u8 v);
 void  p_code_patch(u32 addr, const u8 *bytes, u32 n);        /* write to the firmware image + cache flush */
 u32   p_call(u32 fn, u32 a0, u32 a1, u32 a2, u32 a3);        /* call a firmware function (bit 0 = Thumb) */
+#ifdef NOVA_G7
+u32   p_hook_target(u32 dst);                                /* branch target for a hook site: a veneer in the gap; 0 = none */
+#else
+#define p_hook_target(dst) (dst)                             /* GX80: NOVA is within bl/b.w reach of every site */
+#endif
 int   p_ui_call(u32 fn, u32 a0, u32 a1, u32 a2, u32 a3);     /* queue a call for the camera's UI task (setters must run there); <0 = unavailable */
 int   p_cinelike(int on);                                    /* Cinelike D / V in the native Photo Style menu; returns state or <0 */
 int   p_touch_enable(int on);                                /* route the touch panel to NOVA while it is open */                                 /* -1 = off; Fn slot that opens NOVA */
@@ -42,5 +47,10 @@ int   p_arena_free(void);                                    /* 1 = the big work
 int   p_ip_hook(int on);                                     /* install / remove the image-processing push hook; returns state */
 u32   p_ip_calls(void);                                  /* stop the firmware presenting its own UI frames */
 /* key bits as seen by the mod (firmware raw mask, v1.2) */
-enum { K_HALF = 0x01, K_UP = 0x08, K_DOWN = 0x10, K_RIGHT = 0x20, K_LEFT = 0x40, K_FN2 = 0x80, K_PLAY = 0x100,
+#ifdef NOVA_G7
+#define K_FN2_BIT 0x20000                  /* G7: Q.MENU/Fn2 (live key watch); every other K_ bit is the GX80's */
+#else
+#define K_FN2_BIT 0x80
+#endif
+enum { K_HALF = 0x01, K_UP = 0x08, K_DOWN = 0x10, K_RIGHT = 0x20, K_LEFT = 0x40, K_FN2 = K_FN2_BIT, K_PLAY = 0x100,
        K_AFAE = 0x400, K_DISP = 0x800, K_MENU = 0x1000, K_MOVIE = 0x2000, K_DIAL = 0x8000, K_FN1 = 0x80000 };

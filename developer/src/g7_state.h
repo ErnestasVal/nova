@@ -42,7 +42,10 @@ static inline int st_ui_screen(void) { return ST_R16(0x01b6d8bcu); }        /* 0
 #define ST_PB1_FUNNEL 0x872690
 
 /* ---- stubs (LUT_ONLY: unresolved on the G7, off the critical path) ----------------------------- */
-static inline int st_recording(void)    { return 0; }   /* GX80 applies LUTs while recording too */
+/* Recording: the G7 is-recording predicate 0x28533c is byte-for-byte the GX80's 0x294bba (v1.2 0x294b0e); its helpers
+ * 0x28532c / 0x28531c read S2 (0x01d5459c) +0x2f1 (movie) and +0x7fb (4K Photo / Post Focus), GX80 S2 +0x3d1 / +0x8f7.
+ * Needed for real: nova_fs_ok() keeps NOVA off the card while the camera records (a GX80 hang, b20). */
+static inline int st_recording(void)    { return ST_R8(0x01d5459cu + 0x2f1) != 0 || ST_R8(0x01d5459cu + 0x7fb) != 0; }
 static inline int st_card_present(void) { return 1; }
 
 /* exposure row: only reached by p_state_text cases 0-4, which ui.c never calls (what=5 only) */

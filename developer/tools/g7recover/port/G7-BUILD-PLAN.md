@@ -1,0 +1,40 @@
+# G7 M1/M2 build — design and work plan (2026-12-27)
+
+Goal: a G7 NOVA with Live LUT + HUD readout (M1) + button LUT selector (M2), built with `-DNOVA_G7 -DNOVA_FW=22`,
+tested on hardware step by step afterwards. The GX80 builds must stay byte-identical (checked after every step).
+
+## Rules
+- All G7 values live in `src/g7_addr.h` / `src/g7_state.h` (on mkv13's skip list). Shared files keep their GX80
+  literals; under `NOVA_G7` they take the G7 names instead.
+- Anything that patches firmware at a GX80 address and is not ported is **compiled out** on the G7, not just left unused.
+
+## Memory layout on the G7 (differs from the GX80)
+| GX80 | G7 |
+|---|---|
+| NOVA linked at `0x80c000`, loaded by the SD loader | **bootstrap** in the gap `0x3c800..0x3f000` (loaded by the SD loader) allocates a block from µITRON pool 3 (`pget_mpl` `0x2e724`), loads NOVA.BIN into it and relocates it (NOVA linked at 0, relocation table appended) |
+| FAR region `0x7dd300..0x800000` | FAR = plain BSS inside NOVA's block (`plat.h`) |
+| warm-restart journal at `0x90a800` (+ `unhook_tab.inc`) | **off**: `0x90a800` is G7 postboot1 code. The bootstrap instead restores the known G7 hook sites to their original bytes on every boot (static table, `g7_addr.h`) before loading NOVA |
+| PC mailbox `0x3f140..0x3f1c0` | same (inside the statically validated gap, after the loader status at `0x3f100`) |
+| firmware identity `fwid.h` | `sdk/g7_fwid.h` (4 G7 bl.w words, returns 22) |
+
+## Branch reach: veneers in the gap
+Every hook replaces a firmware `bl`/`b.w` with a branch to a NOVA trampoline. Thumb-2 `bl`/`b.w` reach ±16 MiB, but
+NOVA's pool-3 block is at ~`0x27e…` (~40 MiB) while the sites are at `0xd8xxx`…`0x8726xx`. On the G7 each site
+branches to a **veneer** in the gap (`G7_VENEER_BASE` `0x3ef00..0x3f000`, 32 × 8 bytes, within reach of every site):
+`ldr.w pc, [pc, #0]; .word target|1`. It leaves `lr` untouched, so trampolines see the firmware's return address
+as before (disp.c's `site_of` depends on it). `p_hook_target(dst)` returns `dst` on the GX80 and a filled veneer on the
+G7 (D-cache cleaned, I-cache invalidated before the site is patched). The bootstrap must end below `0x3ef00`.
+
+## Steps
+1. DONE `g7_addr.h` (all addresses + evidence), `disp.c`, `hud.c` (settings-free layout).
+2. `fw.c` + `tramp.S` + `plat.h`: G7 addresses (ip hook, key hook, KS, TCB, pools, fs, redraw, OSD), touch hook off,
+   journal/unhook off, `g7_fwid.h`, K_FN2 = `0x20000`, FAR = BSS.
+3. `feat.c`: compile out the non-LUT firmware patches (29:59, 4K/bitrate, ALC, LED, …) under `NOVA_G7`.
+4. `build.sh G7=1`: module list = LUT_ONLY minus native/pstyle (stubbed), `-DNOVA_G7 -DNOVA_FW=22`, `SDK=sdk_g7`
+   (`gx80.h` shim over `g7.h`), outputs to `out/g7/`; refuses to produce anything that still contains a GX80-only
+   hook address (a scan of the binary for the GX80 site words).
+5. Relocatable link (`-fropi`/`-frwpi` is not available for this code; instead: link at 0, keep `--emit-relocs`, a
+   tool turns the R_ARM_ABS32 relocations into a compact table appended to the image).
+6. Bootstrap (gap code): restore sites → `pget_mpl(3, size)` → read `NOVA.BIN` → apply relocations → clean D-cache,
+   invalidate I-cache → call NOVA's entry.
+7. Hardware tests, step by step, only with the owner's go-ahead.

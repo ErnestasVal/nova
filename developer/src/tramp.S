@@ -1,3 +1,6 @@
+#ifdef NOVA_G7
+#include "g7_addr.h"
+#endif
     .syntax unified
     .thumb
     .text
@@ -12,7 +15,11 @@ key_tramp:                          @ replaces "bl 0x164f82" at 0x1651da: r0 = f
     bl key_after
     pop {r4, pc}
     .align 2
+#ifdef NOVA_G7
+key_back: .word G7_ASM_KEY_BACK
+#else
 key_back: .word 0x164f83
+#endif
 
     @ flip_tramp (the present hook at 0x966d08) moved to hud.c (hud_tramp): the HUD compositor owns that site now
 
@@ -29,7 +36,11 @@ ip_tramp:                           @ replaces "bl 0xf7024" at 0xe6842: r0 = typ
     mov r0, r5
     pop {r4, r5, r6, pc}
     .align 2
+#ifdef NOVA_G7
+ip_fn: .word G7_ASM_IP_FN
+#else
 ip_fn: .word 0xf7025
+#endif
 
     .global nv_store32
     .thumb_func
@@ -55,4 +66,8 @@ touch_tramp:                        @ replaces "bl 0x3700f6" at 0x182408 (task 1
     bl touch_after                  @ int touch_after(int new_event): what the firmware should see
     pop {r4, pc}
     .align 2
+#ifdef NOVA_G7
+touch_fn: .word G7_ASM_TOUCH_FN
+#else
 touch_fn: .word 0x3700f7
+#endif

@@ -26,7 +26,15 @@
 #define G7_ST_KS          0x01dbe4fcu /* key-scan struct (GX80 0x01fc88bc); live: +0x00 held keys, dials +0x26/+0x2a */
 #define G7_K_FN2          0x20000u    /* live: Q.MENU/Fn2 (GX80 0x80); all other K_ bits as on the GX80 */
 
+/* plain numbers for the assembler (tramp.S): no C suffixes, Thumb bit set */
+#define G7_ASM_KEY_BACK   0x2c8c8b    /* = G7_KEY_SCAN | 1 */
+#define G7_ASM_IP_FN      0xfd611     /* = G7_IP_GETTER | 1 */
+#define G7_ASM_TOUCH_FN   0x2fd115    /* touch poll (GX80 0x3700f6); the touch hook itself is off on the G7 */
+
 /* ================= kernel / platform ================= */
+#define G7_ST_S2          0x01d5459cu /* UI/camera working struct S2 (GX80 0x01f5d0c8): recording predicate 0x28533c */
+#define G7_S2_REC_MOVIE   0x2f1       /* GX80 +0x3d1 */
+#define G7_S2_REC_BURST   0x7fb       /* GX80 +0x8f7 (4K Photo / Post Focus) */
 #define G7_TCB_BASE       0x01b004b4u /* task control blocks, stride 0x144 (task creator 0x2d608 = GX80 0x2d900, same code) */
 #define G7_REF_MPL        0x339c8u    /* GX80 0x33c68, 41/41 */
 #define G7_PGET_MPL       0x2e724u    /* GX80 0x2ea1c, 31/40, same shift */
@@ -38,6 +46,10 @@
 #define G7_FS_GET_VOLUME  0x2b1676u   /* GX80 0x2baf3a: same logic, inner call inlined */
 #define G7_DC_CLEAN_INV   0x40d600u   /* GX80 0x434028 (ARM), sdk/g7.h dcache_clean_invalidate */
 #define G7_UI_REDRAW      0x2def60u   /* GX80 0x2bd114 (v1.3 0x2bd1c0), fn 41/41 + bytes */
+
+/* ================= branch veneers (G7-BUILD-PLAN.md) ================= */
+#define G7_VENEER_BASE    0x0003ef00u /* 32 x 8 bytes up to the loader blob 0x3f000: ldr.w pc,[pc,#0]; .word target */
+#define G7_VENEER_N       32          /* within bl/b.w reach of every hook site; the bootstrap must end below this */
 
 /* ================= M1: display ownership (disp.c) ================= */
 #define G7_SWAP_SITE      0x872690u   /* swap funnel (GX80 0x964408): 40/40, same prologue word 0xb5704a40, unique */
