@@ -1,0 +1,152 @@
+{
+  "id": "g7-v2.2",
+  "label": "2.2",
+  "version_word": "0x0220",
+  "_status": "DRAFT (installer integration A3). Offline-derived values below are complete; items marked TBD need either a camera read or firmware analysis, and the USB read constraint (see _g7_notes) needs a decide() adaptation before this is wired into data/targets.json.",
+  "_g7_notes": {
+    "content_key": "2d4d53908b679072590d59c3b758c680 (threaded via rebuild.rebuild key=, not stored in targets.json yet; the installer needs a per-firmware content_key/model_code field + build_package passing them)",
+    "model_code": "G7 (package field at 0x0c; package.verify_package MODEL_CODE must come from the profile for the G7)",
+    "usb_read_constraint": "G7 service-mode reads below 0x4c0000 HANG the dispatcher. Of the identity blocks only KEY (0x622800) is USB-readable; HOOK (0x2ae400), LDR (0x3f000) and VERSION (0xa0000) are not. version_word_addr 0xa0002 is also below 0x4c0000. So the G7 decide()/connect flow must identify state from the KEY block and other >=0x4c0000 reads only -- it cannot read the version word or the hook/ldr/version blocks the GX80 uses.",
+    "ldr_ram_caveat": "0x3f000 is 0xFF in flash (official hash matches the GX80's all-FF block) but is scratch at runtime; its live RAM value is not the flash value, and it is unreadable over USB anyway."
+  },
+  "official_package": {
+    "name": "G7___V22.bin",
+    "sha256": "5c30179eb402740c2b670bb891dd88a5276785c3d580aa1d3750a114521b6c94",
+    "size": 73311232,
+    "search": [
+      "firmware/G7___V22.bin",
+      "G7___V22.bin"
+    ],
+    "download": "DMC-G7 body firmware Ver.2.2 (G7___V22.bin)",
+    "download_site": "https://av.jpn.support.panasonic.com/"
+  },
+  "identity": {
+    "_TBD": "G7 identity block location (GX80: area 0x20 word_index 0x5ea0). Needs firmware analysis.",
+    "manufacturer": "Panasonic",
+    "models": [
+      "DMC-G7"
+    ]
+  },
+  "settings": {
+    "_TBD": "G7 init_state/area_code/region_gate/pal_latch/hw_latch addresses (regional-restriction indicator; not needed to flash)."
+  },
+  "battery": {
+    "_TBD": "G7 battery bar-code address (GX80 0x1d7866c). Needs the G7 state map; >=0x4c0000? likely not, so may be unreadable over USB too.",
+    "ok_codes": [
+      1
+    ]
+  },
+  "areas": {
+    "_TBD": "G7 area/model-suffix codes."
+  },
+  "blocks": {
+    "_comment": "SHA-256 of 1 KiB RAM blocks; service addr = 0x80000000 + linked. Computed offline from decrypted_g7 (official) and the recipe patches (custom/loader). Only KEY is USB-readable on the G7.",
+    "key": {
+      "addr": "0x622800",
+      "len": 1024,
+      "usb_readable": true,
+      "official": "2a9714e0be7e0c5b9b32890f317ba7ba5183b1684a4579f3118b0c61ef0402ef",
+      "custom": "826d885c4e8908f145ec0d5eb137804e90c157f0db35e0614ab3f0df137c6d1d"
+    },
+    "hook": {
+      "addr": "0x2ae400",
+      "len": 1024,
+      "usb_readable": false,
+      "official": "b0594bcab2c9feb7084355ccd3769217295088a57bf24bd23c4ebbae75e1892f",
+      "loader": "809393d22ccd33462f706e782d4e0204be2a38b9025b8ea06524b033a4bca9fa"
+    },
+    "ldr": {
+      "addr": "0x3f000",
+      "len": 256,
+      "usb_readable": false,
+      "official": "3d6876a0146de8576eb2395a858de1213d1b92c65b779df3a331cfd5a4584546",
+      "loader": "8890c1f84267873d2f7fc512d247ad8612cc61fe9b29ae666222a27df196e743"
+    },
+    "version": {
+      "addr": "0xa0000",
+      "len": 1024,
+      "usb_readable": false,
+      "official": "f7e0f09faa7cdf7df7fd70689f09855badd3f1354cb27bd6c4c48235be68a987"
+    }
+  },
+  "header_bump": [
+    {
+      "offset": "0x1c",
+      "old": "0x20",
+      "new": "0x21"
+    },
+    {
+      "offset": "0x2bc",
+      "old": "0x20",
+      "new": "0x21"
+    }
+  ],
+  "packages": {
+    "identical": {
+      "file": "g7_v22_identical_v221_signed.bin",
+      "sha256": "20109ef7db15774ce48bddb62f5f98fd243b1f8ca5c1634c5efa8958ecaf173e",
+      "size": 73311232,
+      "result_state": "stock",
+      "recipe": []
+    },
+    "key": {
+      "file": "g7_v22_key_v221_signed.bin",
+      "sha256": "3b5c5c16897154a2146acdcfd7af71a5761bd1e207573dcba5bb957d023fad28",
+      "size": 73311232,
+      "result_state": "keyed",
+      "recipe": [
+        {
+          "kind": "pubkey",
+          "component": "program",
+          "offset": "0x602846"
+        }
+      ]
+    },
+    "loader6": {
+      "file": "g7_v22_loader6_v221_signed.bin",
+      "sha256": "2ec7cd7281c7ceea235b43b1bb61acd73fa4861c272492c63a014ab142b0ae2a",
+      "size": 73311232,
+      "result_state": "installed",
+      "recipe": [
+        {
+          "kind": "loader_json",
+          "path": "developer/tools/g7recover/loader/loader_g7.json",
+          "component": "program",
+          "link_base": "0x20000"
+        },
+        {
+          "kind": "pubkey",
+          "component": "program",
+          "offset": "0x602846"
+        }
+      ]
+    }
+  },
+  "routes": {
+    "tested": {
+      "packages": [
+        "key",
+        "loader6"
+      ],
+      "note": "RAM-key route, mirrors the GX80 default. Never run on a G7."
+    }
+  },
+  "default_route": "tested",
+  "restore_package": "identical",
+  "ram_key": {
+    "tool": "script",
+    "fallback": "builtin",
+    "key_addr": "0x622846",
+    "block": "key"
+  },
+  "card_name": {
+    "_TBD": "the file name the G7 updater looks for on the SD card (GX80: GX80_V12.bin). Needs confirmation."
+  },
+  "loader_status": {
+    "addr": "0x3f100",
+    "payload_addr": "0x3c800"
+  },
+  "calibration_ram": {
+    "_TBD": "G7 settings/calibration area in RAM (GX80 0x49000, 49152 bytes). Likely <0x4c0000 -> may be unreadable over USB."
+  }
+}
