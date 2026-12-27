@@ -78,3 +78,21 @@ How to tell (read-only):
    than an active heap.
 3. Static: find the firmware routine that zero-fills this range (a memset or clear loop over
    `0x7a2ef4..0x820000`) and the boot stage that calls it.
+
+### What clears the tail? (static + live, 2026-12-27, unresolved, see the alias test)
+- **Overlay loader:** `0x150f54` loads overlay `idx` from the table at `0x621d0c` (`{flash off, RAM base, size}`)
+  straight to its run address via `0x2c3322`: postboot1 `0x820000`/`0x3a0000`, postboot2 `0xbc0000`/`0x660000`,
+  postboot3/4/5 `0x1220000`/`0x1240000`/`0x1260000`. postboot2's self-pointers confirm a `0xbc0000` link base
+  (36,921 vs 1,044 for `0x4c0000`). No firmware literal or movw/movt names the tail bounds.
+- **Live dump `0x700000..0x820000`:** RAM is **postboot2's bytes laid out from `0x4c0000`** (77% byte match;
+  `0x7a2000+` all zero). It is *not* the program image (≤10% match at `0x4c0000/0x500000/0x600000/0x710000`).
+  `0x4c0000` = `0xbc0000 − 0x700000`, the same −`0x700000` that separates GX80/G7 memmode and the funnel's
+  RAM block.
+- Two explanations: (1) something copies postboot2-like data over the program's upper part after boot, so
+  the tail is in an active buffer (**unsafe**); (2) the service-mode read aliases this range to
+  `+0x700000`, so the dump doesn't describe the tail at all.
+- **Alias test (read-only, 3 blocks):** read `0x710000` and `0xe10000` and compare; read a program address
+  above `0x4c0000` (e.g. `0x6d0000`) and compare with the image. Identical `0x710000`/`0xe10000` together
+  with a program mismatch points to (2).
+- Caution: a read at `0x4b0000` stopped the service dispatcher (USB timeout; recover with a battery pull).
+  Avoid that block.
