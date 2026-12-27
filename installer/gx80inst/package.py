@@ -18,6 +18,17 @@ UPD_MAGIC = b"UPD\0"
 MODEL_CODE = b"MC262"     # package model field at file offset 0x0c (GX80 internal model code, research doc 01)
 
 
+def _content_key(prof: dict) -> bytes:
+    """The body's AES content key: the profile's own, or the GX80 default in gx80inst.rebuild."""
+    from . import rebuild as rebuildmod
+    return bytes.fromhex(prof["content_key"]) if prof.get("content_key") else rebuildmod.KEY
+
+
+def _model_code(prof: dict) -> bytes:
+    """The package model field at file 0x0c (b'MC262' for the GX80, b'G7' for the DMC-G7)."""
+    return prof["model_code"].encode("ascii") if prof.get("model_code") else MODEL_CODE
+
+
 def sha_file(p: Path) -> str:
     d = hashlib.sha256()
     with open(p, "rb") as f:
@@ -59,8 +70,9 @@ def verify_package(t: Targets, prof: dict, name: str, data: Optional[bytes] = No
     digest = hashlib.sha256(data).hexdigest()
     if digest != p["sha256"]:
         problems.append(f"SHA-256 {digest} != expected {p['sha256']}")
-    if data[:4] != UPD_MAGIC or data[0x0c:0x0c + len(MODEL_CODE)] != MODEL_CODE:
-        problems.append("not a GX80 (MC262) update package")
+    model_code = _model_code(prof)
+    if data[:4] != UPD_MAGIC or data[0x0c:0x0c + len(model_code)] != model_code:
+        problems.append(f"not a {model_code.decode('ascii', 'replace')} update package")
     crc = zlib.crc32(data[0x200:]) & 0xFFFFFFFF
     if struct.unpack_from("<I", data, 0x40)[0] != crc:
         problems.append("outer CRC32 does not match")
@@ -214,7 +226,8 @@ def build_package(t: Targets, prof: dict, name: str, out: Path, runner, ui, offi
         raise InstallerError("the built-in AES codec failed its self-test; refusing to build a package", EXIT_VERIFY)
     firmware = off.read_bytes()
     patches = recipe_patches(t, prof, name)
-    rebuilt = bytearray(rebuildmod.rebuild(firmware, patches, progress=lambda c: ui.say(f"  patched {c}")))
+    rebuilt = bytearray(rebuildmod.rebuild(firmware, patches, progress=lambda c: ui.say(f"  patched {c}"),
+                                           key=_content_key(prof), model=_model_code(prof)))
     bump_header(prof, rebuilt)
     signed = _sign_in_process(t, kp, bytes(rebuilt))
     out.parent.mkdir(parents=True, exist_ok=True)

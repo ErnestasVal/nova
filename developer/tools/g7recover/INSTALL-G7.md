@@ -33,31 +33,46 @@ and `version_word_addr 0xa0002` is below the line too. So the hashes for those t
 from a live G7 — they are documentation, not a live state check.
 
 ## A3 — the G7 target entry ⚠ DRAFTED, not wired in
-`g7_target_draft.json` holds the full entry with every offline-derivable field. It is kept **separate** from
-`installer/data/targets.json` on purpose: the production installer must not act on an incomplete entry. Before it is
-merged, these remain:
+`g7_target_draft.json` holds the full entry with every offline-derivable field (now including `usb_product`,
+`read_mode`, `content_key`, `model_code`). It is kept **separate** from `installer/data/targets.json` on purpose: the
+production installer must not act on an incomplete entry.
 
-**Installer code (small, additive):**
-- `package.build_package` / `verify_package`: take the content key + model code from the profile (a per-firmware
-  `content_key` / `model_code` field) and pass them to `rebuild.rebuild(key=, model=)` (already parameterized) and to
-  the `MODEL_CODE` check. GX80 keeps its defaults.
-- `recipe_patches`: the loader-json `path` is repo-relative; the G7 one lives under `developer/…` — confirm the path
-  base, or copy `loader_g7.json` into `installer/project/loader/` as the GX80 one is.
+### Item 1 — per-body content key / model code ✅ DONE
+`package._content_key()` / `package._model_code()` read `content_key` / `model_code` from the profile and pass them to
+`rebuild.rebuild(key=, model=)` (already parameterized) and the package `MODEL_CODE` check. GX80 profiles carry
+neither field, so they keep the GX80 defaults — byte-identical. (Tested: `test_g7_target.TestItem1KeyModelThreading`.)
 
-**Design — state detection under the read constraint (the real open item):**
-- `targets.decide()` on the G7 can read only the **KEY block** (and other `≥0x4c0000` regions) over USB. It can tell
-  `stock`/`keyed` from the key block (official vs custom hash), but **not** `installed` from the hook/ldr/version
-  blocks the GX80 uses. Decide how the G7 flow confirms the loader is installed (e.g. the post-update SD-loader test
-  writing `G7BOOT.LOG`/the loader-status cell, rather than a RAM block hash), and how it reads the camera's version
-  when `0xa0002` is unreadable.
+### Item 2 — state detection under the read constraint ✅ DONE
+A body whose service dispatcher hangs on reads below `0x4c0000` declares `read_mode: "usb_high_only"` and a
+`usb_product` string, and each block carries `usb_readable`. Then:
+- **`camera.collect_facts`** → `collect_facts_usb_high_only`: reads the USB strings and **only** blocks marked
+  `usb_readable` (the KEY block at `0x622800`). It issues **no read below `0x4c0000`** — no version word, settings,
+  battery, samples or loader-status reads (a test asserts every read is `≥0x4c0000`). The version comes from the
+  profile; the model from the USB product string.
+- **`targets.decide`** → `decide_usb_high_only`: identifies the model from the USB product string, classifies
+  `stock`/`keyed`/`unknown` from the KEY block (official vs custom), and does **not** assert battery-OK or firmware
+  integrity it cannot read. `installed` is **not** claimed from USB (the hook/ldr blocks are unreadable); it is
+  confirmed card-side by the SD-loader test (`G7BOOT.LOG` / the loader-status cell) in the flow's loader step.
+- `Targets.profile_by_usb_product()` selects the G7 profile without the (unreadable) version word; `validate()` now
+  allows the `usb_readable` block flag. GX80 profiles match no product, so their flow is byte-identical.
 
-**Values still needed (camera read or firmware analysis):**
+Tests: `installer/tests/test_g7_target.py` (7 tests) — draft is valid & mergeable, GX80 untouched, collect_facts reads
+only the key block, wrong product refused, state stock/keyed/unknown, battery not asserted. Full installer suite: no
+new failures.
+
+### Still remaining before merge into `data/targets.json`
+**Camera read or firmware analysis (the `_TBD` fields in the draft):**
 - `card_name` — the file name the G7 updater looks for on the SD card (GX80: `GX80_V12.bin`).
-- `identity` / `battery` / `settings` / `areas` / `calibration_ram` addresses — G7 equivalents; several are likely
-  `<0x4c0000` and thus not USB-readable, so the flow may skip or source them differently.
+- The **battery** gate: the G7 can't read the battery code over USB, so the flow must confirm a full battery with the
+  owner before any update (the GX80's automatic `bar_code` check can't run). `decide_usb_high_only` already reports
+  `battery_ok = False` when unread; the flow needs the explicit confirmation screen.
+- `identity` / `settings` / `areas` / `calibration_ram` — G7 equivalents; mostly `<0x4c0000`, so the flow sources or
+  skips them (model already comes from the USB string).
+- `recipe_patches` loader-json `path`: the G7 one is under `developer/…`; confirm the installer's path base, or copy
+  `loader_g7.json` into `installer/project/loader/` as the GX80 loader JSON is.
 
 ## Where this leaves the flash path
-The packages are built and verified; the camera-identifying anchor the G7 flow can actually use (the KEY block) has
-its official/custom hashes. What stands between here and "run the installer for the G7" is the small installer-code
-threading plus the state-detection design above — not more crypto or package work. Those, then a review, then merge
-`g7_target_draft.json` into `data/targets.json`, and Step 1 of `HW-TEST-PLAN.md` becomes runnable.
+The packages are built and verified (A1); the identity anchor the G7 can read (KEY block) has its hashes (A2); and the
+installer now **builds G7 packages and classifies a G7 over USB without ever issuing a hanging read** (items 1–2). The
+`card_name` + the flow's battery-confirm screen + merging the reviewed draft into `data/targets.json` are what remain
+before Step 1 of `HW-TEST-PLAN.md` is runnable — flow wiring and one card value, not crypto or state-detection design.

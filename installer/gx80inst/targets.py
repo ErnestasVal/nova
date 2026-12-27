@@ -69,7 +69,7 @@ class Targets:
                 if bname.startswith("_"):
                     continue
                 for k, v in b.items():
-                    if k not in ("addr", "len") and not _is_sha(v):
+                    if k not in ("addr", "len", "usb_readable") and not _is_sha(v):
                         err.append(f"{vid}: block {bname}.{k} is not a sha256")
             for a, v in fw.get("samples", {}).items():
                 if not a.startswith("_") and not _is_sha(v):
@@ -108,6 +108,16 @@ class Targets:
             if fw["id"] == fid:
                 return fw
         raise InstallerError(f"no firmware profile {fid!r} in {self.source}")
+
+    def profile_by_usb_product(self, product: str) -> Optional[dict]:
+        """A body whose service reads can't reach the version word (G7: reads below 0x4c0000 hang) is identified by
+        its USB product string instead. Only profiles that declare both usb_product and read_mode qualify."""
+        if not product:
+            return None
+        for fw in self.data["firmware"]:
+            if fw.get("read_mode") and fw.get("usb_product") == product:
+                return fw
+        return None
 
     def unsupported(self, version_word: int) -> Optional[dict]:
         for u in self.data.get("known_unsupported", []):
@@ -192,6 +202,58 @@ def check_loader_status(profile: dict, facts: CameraFacts) -> Optional[bool]:
             and tries >= e["min_tries"] and cell == h(e["cell"]))
 
 
+def classify_state_usb_high_only(profile: dict, facts: CameraFacts) -> str:
+    """State from USB alone on a body whose low RAM can't be read (G7). Only the KEY block is readable, so USB can
+    tell stock (official key) from not-stock (custom key). 'installed' is NOT distinguishable from 'keyed' over USB
+    -- the hook/ldr blocks are below the readable line -- so it is confirmed card-side by the SD-loader test
+    (G7BOOT.LOG / the loader-status cell), handled in the flow's loader step, not here."""
+    key = facts.blocks.get("key")
+    b = profile["blocks"]["key"]
+    if key == b["official"]:
+        return "stock"
+    if key == b["custom"]:
+        return "keyed"          # keyed, possibly already loader-installed; the card loader test decides
+    return "unknown"
+
+
+def decide_usb_high_only(t: Targets, prof: dict, facts: CameraFacts) -> Decision:
+    """Decision for a read-constrained body (profile.read_mode == 'usb_high_only', e.g. the DMC-G7). The service
+    dispatcher hangs on reads below 0x4c0000, so the model comes from the USB product string and the state from the
+    single USB-readable identity block (KEY). The firmware-integrity, region and battery checks the GX80 does by
+    low reads cannot run here; what they guarded is covered instead by: the USB product string (model), the signed
+    package + the camera's own updater version check (integrity), and an explicit battery confirmation in the flow."""
+    d = Decision(True, "unknown", EXIT_OK, profile=prof)
+    d.notes.append(f"firmware {prof['label']} (identified by USB product string; the version word at "
+                   f"0x{t.version_word_addr:04x} is below the G7's readable range)")
+    product = facts.usb_strings.get("product", "")
+    d.model = product or "?"
+    if product != prof.get("usb_product"):
+        d.notes.append(f"model: USB product {product!r}")
+        d.reasons.append(f"This camera's USB product string is {product!r}, not {prof.get('usb_product')!r}. "
+                         "The installer will not touch it.")
+        d.supported = False
+        d.exit_code = EXIT_REFUSED
+        return d
+    d.notes.append(f"model: {product} (from the USB descriptor)")
+
+    d.state = classify_state_usb_high_only(prof, facts)
+    if d.state == "unknown":
+        d.reasons.append("The camera's firmware key block matches neither the official nor the project state. "
+                         "The installer does not recognise it and will not touch it.")
+    # battery can't be read (its code is below the readable line): the flow must confirm a full battery before any
+    # update. Expose it as unknown rather than asserting it is OK.
+    if facts.battery_code is not None:
+        bat = prof.get("battery", {})
+        d.battery_ok = facts.battery_code in bat.get("ok_codes", [])
+    else:
+        d.battery_ok = False
+        d.notes.append("battery level not readable over USB on this body; confirm a full battery before updating")
+    if d.reasons:
+        d.supported = False
+        d.exit_code = EXIT_REFUSED
+    return d
+
+
 UNKNOWN_VERSION = ("This camera has firmware version word 0x{v:04x}, which the installer does not know. "
                    "Fix: update the camera to Panasonic's official firmware 1.3 the normal way (Panasonic support "
                    "site, MENU > Setup > Version Disp. shows the version), then start the installer again.")
@@ -204,6 +266,8 @@ def decide(t: Targets, facts: CameraFacts) -> Decision:
     if prof is None:
         u = t.unsupported(facts.version_word)
         return Decision(False, "n/a", EXIT_REFUSED, [u["message"] if u else UNKNOWN_VERSION.format(v=facts.version_word)])
+    if prof.get("read_mode") == "usb_high_only":          # G7: low RAM is unreadable; identify + classify from USB
+        return decide_usb_high_only(t, prof, facts)
     d = Decision(True, "unknown", EXIT_OK, profile=prof)
     d.notes.append(f"firmware {prof['label']} (version word 0x{facts.version_word:04x})")
     model_problem = False

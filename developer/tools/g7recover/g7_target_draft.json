@@ -2,6 +2,10 @@
   "id": "g7-v2.2",
   "label": "2.2",
   "version_word": "0x0220",
+  "usb_product": "DMC-G7",
+  "read_mode": "usb_high_only",
+  "content_key": "2d4d53908b679072590d59c3b758c680",
+  "model_code": "G7",
   "_status": "DRAFT (installer integration A3). Offline-derived values below are complete; items marked TBD need either a camera read or firmware analysis, and the USB read constraint (see _g7_notes) needs a decide() adaptation before this is wired into data/targets.json.",
   "_g7_notes": {
     "content_key": "2d4d53908b679072590d59c3b758c680 (threaded via rebuild.rebuild key=, not stored in targets.json yet; the installer needs a per-firmware content_key/model_code field + build_package passing them)",

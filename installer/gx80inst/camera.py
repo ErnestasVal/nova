@@ -120,6 +120,9 @@ def collect_facts(cam, t: Targets) -> CameraFacts:
     f = CameraFacts()
     if hasattr(cam, "usb_strings"):
         f.usb_strings = cam.usb_strings()
+    g7 = t.profile_by_usb_product(f.usb_strings.get("product", ""))
+    if g7 is not None:                                     # read-constrained body (G7): never read below 0x4c0000
+        return collect_facts_usb_high_only(cam, g7, f)
     f.version_word = struct.unpack("<H", cam.read(t.version_word_addr, 2))[0]
     prof = t.profile(f.version_word)
     if prof is None:
@@ -141,6 +144,20 @@ def collect_facts(cam, t: Targets) -> CameraFacts:
             f.samples[a] = sha(cam.read(h(a), 1024))
     f.loader_status = struct.unpack("<5I", cam.read(h(prof["loader_status"]["addr"]), 20))
     f.payload_head = cam.read(h(prof["loader_status"]["payload_addr"]), 24)
+    return f
+
+
+def collect_facts_usb_high_only(cam, prof: dict, f: CameraFacts) -> CameraFacts:
+    """Read-only, and only what a read-constrained body's service dispatcher can reach (the DMC-G7 hangs on any read
+    below 0x4c0000 and must be battery-pulled to recover). So: the model is the USB product string (already read),
+    the version is the profile's (the version word at 0xa0002 is below the line), and the ONLY identity block read is
+    the one marked usb_readable (KEY, at 0x622800). No settings / battery / samples / loader-status reads are issued;
+    the firmware-integrity and battery gates the GX80 does by low reads are covered elsewhere (decide_usb_high_only).
+    """
+    f.version_word = h(prof["version_word"])
+    for name, b in prof.get("blocks", {}).items():
+        if not name.startswith("_") and b.get("usb_readable"):
+            f.blocks[name] = sha(cam.read(h(b["addr"]), b["len"]))
     return f
 
 

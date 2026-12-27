@@ -1,0 +1,110 @@
+"""G7 (read-constrained body) installer support: the usb_high_only read path and decision branch, and the
+per-body content-key / model-code threading. The G7 profile is the drafted entry
+(developer/tools/g7recover/g7_target_draft.json) merged onto the production targets, so these also check that the
+draft is a valid, mergeable profile that leaves the GX80 profiles untouched."""
+import json
+import unittest
+from pathlib import Path
+
+import helpers  # noqa: F401  (puts the installer dir on sys.path)
+from gx80inst import camera, package
+from gx80inst.targets import CameraFacts, Targets, decide
+
+ROOT = Path(__file__).resolve().parents[2]
+DRAFT = ROOT / "developer/tools/g7recover/g7_target_draft.json"
+KEY_BLOCK = 0x622800
+
+
+def g7_targets() -> Targets:
+    data = json.loads((ROOT / "installer/data/targets.json").read_text())
+    data["firmware"] = list(data["firmware"]) + [json.loads(DRAFT.read_text())]
+    t = Targets(data, "merged-with-g7-draft")
+    t.validate()                                  # the drafted G7 entry must be a valid, mergeable profile
+    return t
+
+
+def g7_profile(t: Targets) -> dict:
+    return t.profile_by_usb_product("DMC-G7")
+
+
+class RecordingCam:
+    """A fake camera that records every RAM read and returns constant bytes. usb_strings reports a DMC-G7."""
+    def __init__(self, product="DMC-G7"):
+        self.product = product
+        self.reads = []
+
+    def usb_strings(self):
+        return {"manufacturer": "Panasonic", "product": self.product, "serial": "X"}
+
+    def read(self, addr, n):
+        self.reads.append((addr, n))
+        return b"\x11" * n
+
+
+class TestG7ReadPath(unittest.TestCase):
+    def test_draft_is_a_valid_mergeable_profile_and_gx80_untouched(self):
+        t = g7_targets()
+        self.assertIsNotNone(g7_profile(t))
+        # the GX80 profiles are not matched by product, so their flow is unchanged
+        self.assertIsNone(t.profile_by_usb_product("simulated"))
+        self.assertIsNone(t.profile_by_usb_product("DMC-GX80"))
+        self.assertIsNone(t.profile_by_usb_product(""))
+
+    def test_collect_facts_reads_only_the_key_block_never_a_low_address(self):
+        t = g7_targets()
+        cam = RecordingCam()
+        f = camera.collect_facts(cam, t)
+        # exactly one RAM read, the USB-readable KEY block; nothing below 0x4c0000 (which hangs the G7)
+        self.assertEqual(cam.reads, [(KEY_BLOCK, 1024)])
+        self.assertTrue(all(addr >= 0x4C0000 for addr, _ in cam.reads))
+        self.assertIn("key", f.blocks)
+        self.assertEqual(f.version_word, 0x0220)        # taken from the profile, not read
+
+    def test_wrong_product_is_refused(self):
+        t = g7_targets()
+        f = CameraFacts(usb_strings={"product": "DMC-GX9"}, version_word=0x0220, blocks={})
+        d = decide(t, f)
+        self.assertFalse(d.supported)
+        self.assertEqual(d.state, "unknown")
+
+    def _decide_with_key(self, t, key_hash):
+        prof = g7_profile(t)
+        f = CameraFacts(usb_strings={"product": "DMC-G7"}, version_word=0x0220,
+                        blocks={"key": key_hash} if key_hash else {})
+        return decide(t, f), prof
+
+    def test_state_from_key_block(self):
+        t = g7_targets()
+        prof = g7_profile(t)
+        off, cust = prof["blocks"]["key"]["official"], prof["blocks"]["key"]["custom"]
+        self.assertEqual(self._decide_with_key(t, off)[0].state, "stock")
+        self.assertEqual(self._decide_with_key(t, cust)[0].state, "keyed")
+        d, _ = self._decide_with_key(t, "0" * 64)
+        self.assertEqual(d.state, "unknown")
+        self.assertFalse(d.supported)
+
+    def test_battery_unverified_is_not_asserted_ok(self):
+        t = g7_targets()
+        prof = g7_profile(t)
+        d, _ = self._decide_with_key(t, prof["blocks"]["key"]["official"])
+        self.assertTrue(d.supported)        # stock + right model is supported...
+        self.assertFalse(d.battery_ok)      # ...but battery is NOT claimed OK (unreadable over USB)
+
+
+class TestItem1KeyModelThreading(unittest.TestCase):
+    def test_model_and_key_come_from_the_g7_profile(self):
+        t = g7_targets()
+        prof = g7_profile(t)
+        self.assertEqual(package._model_code(prof), b"G7")
+        self.assertEqual(package._content_key(prof).hex(), "2d4d53908b679072590d59c3b758c680")
+
+    def test_gx80_profiles_keep_the_defaults(self):
+        t = g7_targets()
+        gx80 = t.profile(0x0120)
+        self.assertEqual(package._model_code(gx80), b"MC262")
+        from gx80inst import rebuild as rb
+        self.assertEqual(package._content_key(gx80), rb.KEY)
+
+
+if __name__ == "__main__":
+    unittest.main()
