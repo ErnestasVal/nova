@@ -1,0 +1,31 @@
+# G7 (DMC-G7, fw 2.2) platform symbols for sdk/g7.h — re-derived from decrypted_g7/program.plaintext.bin
+# status: CONFIRMED (disassembled & matched) | CANDIDATE (needs confirm) | TODO
+# name	g7_addr	mode	gx80_addr	status	evidence
+dcache_clean	0x40d714	arm	0x43413c	CONFIRMED	loops MCR DCCMVAC(c7,c10,1) stride 0x40 over (r0=addr,r1=len); irq-guarded
+icache_invalidate_all	0x40d828	arm	0x434250	CONFIRMED	MCR ICIALLU(c7,c5,0)+BPIALL(c7,c5,6), DSB/ISB; no args
+dcache_clean_invalidate	0x40d600	arm	-	CONFIRMED	loops MCR DCCIMVAC(c7,c14,1); bonus (NOVA may not need)
+irq_disable	0x40d5e0	arm	~0x31ccc	CONFIRMED	mrs/orr#0x80/msr cpsr_c (CPSID i); leaf. NOTE: no prev-state return
+irq_enable	0x40d5f0	arm	~0x31d60	CONFIRMED	mrs/bic#0x80/msr cpsr_c (CPSIE i); leaf
+# --- TODO (next): filesystem + task/kernel (Thumb) ---
+fs_open	0x2b0260	thumb	0x31777c	CONFIRMED(ghidra)	maps access(1->2,2->4,else1)+disp(->0x400/0x200/0x100) to open flags, path p2, calls FAT open 0x12b976; 14 callers
+fs_read	0x2b04fa	thumb	0x317888	CONFIRMED(ghidra)	caller 0x3abd50 loads 0x20/0x10 bytes then parses them; (handle,buf,len,*nread,flush,mode)
+fs_write	0x2b05c0	thumb	0x3178c6	CONFIRMED(ghidra)	caller 0x3ac300 fills buffer (=1,param2) BEFORE call; (handle,buf,len,*nwritten,flush,mode)
+fs_close	0x2b03ee	thumb	0x31787a	CONFIRMED(ghidra)	1 handle arg, clears descriptor-table slots (release); 22 callers; was auto-mislabelled fs_open
+fs_seek	0x2b06ec	thumb	0x317902	CONFIRMED(ghidra)	(handle,offset,whence,mode); negates offset when whence==1 (SEEK_CUR), FAT seek 0x1371ae
+os_sleep_ms	0x2e244	thumb	0x2e53c	CONFIRMED(ghidra)	=dly_tsk; current task->wait, timeout=ms+1; 85 callers
+acre_tsk	?	thumb	0x2cc70	TODO	NOT in IPC acre cluster (0x2c8e0 acre_sem/0x2c978 acre_mpf); task-mgmt module; find via boot task-table or TCB stack+entry setup
+dly_tsk	0x2e244	thumb	0x2e53c	CONFIRMED(ghidra)	same as os_sleep_ms
+sys_ticks	0x32348	thumb	0x325e8	CONFIRMED(ghidra)	reads global tick counter under lock, no args; 0x32260 is the tick ISR
+get_pri	0x2e388	thumb	0x2e680	CONFIRMED(ghidra)	(tskid,*pri) reads TCB+0x2c; tskid 0=self
+chg_pri	0x2cb20	thumb	0x2ce18	CONFIRMED(ghidra)	(tskid,pri 1..0x200) re-sorts ready queue by priority
+indicator_set	?	thumb	0x243c2e	TODO	device/driver layer ~0x243xxx (GPIO/LED reg write), not kernel; separate hunt
+#
+# NEXT STEP (fs + kernel group): hand-rolled scanners (literal-word, movw/movt, adr, BL-cluster) did NOT
+# anchor fs_open. Reason (learned Dec 27): this firmware loads addresses via ldr-literal-POOLS holding
+# .data OBJECT pointers (e.g. 0x1e305c8); strings are often reached INDIRECTLY through those objects, and
+# the diagnostic path strings (DCIM txt, koutei.dyc, a:\%s.upd) appear to be referenced from POSTBOOT
+# partitions, not `program`. Recommended: import decrypted_g7/program.plaintext.bin into Ghidra
+# (ARM Cortex, LE, image base 0x20000, Thumb), let auto-analysis resolve xrefs, then: find fs_open by its
+# FAT-layer calls / the 0x20-byte fs_file struct, OR decode the camera-update flow (ECDSA verify is near
+# RAM 0x176000 region). The BL-call-tally tool (calls.py) + g7dis.py carry over as Ghidra cross-checks.
+# aux file-API members (not core 5): 0x2b08b8 path-op (delete/unlink; in cleanup paths), 0x2b121a/0x2b1392 opendir/readdir+closedir, 0x2b1118 path-flag op, 0x2b1e3a path-prep helper

@@ -1,0 +1,41 @@
+/* g7.h (DRAFT) — Lumix DMC-G7 firmware (fw 2.2) entry points for a NOVA port.
+ *
+ * Re-derived from decrypted_g7/program.plaintext.bin. Models sdk/gx80.h. Program linked at 0x00020000.
+ * CONFIRMED entries are disassembled & matched; TODO entries are not found yet (see g7_symbols.tsv).
+ * This file does NOT compile until the TODOs are filled — it documents the Tier-1 target.
+ */
+#pragma once
+typedef unsigned int u32; typedef unsigned short u16; typedef unsigned char u8;
+typedef struct { u8 raw[0x20]; } fs_file;
+#define FW(ret, name, addr, ...) static ret (* const name)(__VA_ARGS__) = (ret (*)(__VA_ARGS__))((addr) | 1)
+
+/* ---- caches (ARM-mode leaf routines) — CONFIRMED ---- */
+/* 0x40d714: push{r4,r5,lr}; r4=addr r5=len; irq-guarded loop MCR p15,0,r4,c7,c10,1 (DCCMVAC) stride 0x40 */
+static void (* const dcache_clean)(void *addr, u32 len)  = (void (*)(void *, u32))0x40d714;
+/* 0x40d828: MCR p15,0,r0,c7,c5,0 (ICIALLU) + c7,c5,6 (BPIALL), DSB/ISB/DMB; no args */
+static void (* const icache_invalidate_all)(void)        = (void (*)(void))0x40d828;
+/* 0x40d600: clean+invalidate by MVA (DCCIMVAC, c7,c14,1) — probably unused by NOVA, kept for reference */
+static void (* const dcache_clean_invalidate)(void *addr, u32 len) = (void (*)(void *, u32))0x40d600;
+
+/* ---- interrupt lock ----
+ * The G7's firmware primitives are bare CPSID/CPSIE leaves (0x40d5e0 disable, 0x40d5f0 enable) that do NOT
+ * return the previous state, unlike the GX80's irq_lock/irq_restore. So NOVA inlines the state-preserving
+ * form here instead of calling firmware (a header NOVA owns; ARMv7-A). CONFIRMED primitives, inlined contract. */
+static inline u32  irq_lock(void)      { u32 s; __asm__ volatile("mrs %0, cpsr\n\tcpsid i" : "=r"(s) :: "memory"); return s; }
+static inline void irq_restore(u32 s)  { __asm__ volatile("msr cpsr_c, %0" :: "r"(s) : "memory"); }
+
+/* ---- filesystem (Thumb) — TODO: find via path-string xref (anchors: a:\\%s.upd @0x15b4e0, A:\\koutei.dyc
+ * @0x2d99e8, a:\\%08d.jpg @0x384d98). Needs a movw/movt + pointer-table aware xref scanner. ---- */
+/* FW(int,  fs_open,  0x??????, fs_file *f, const char *path, int mode, int access);  (gx80 0x31777c) */
+/* FW(int,  fs_read,  0x??????, fs_file *f, void *buf, u32 len);                       (gx80 0x317888) */
+/* FW(int,  fs_write, 0x??????, fs_file *f, const void *buf, u32 len);                 (gx80 0x3178c6) */
+/* FW(int,  fs_close, 0x??????, fs_file *f);                                           (gx80 0x31787a) */
+/* FW(int,  fs_seek,  0x??????, fs_file *f, u32 pos);                                  (gx80 0x317902) */
+
+/* ---- kernel (uITRON/ThreadX-like) (Thumb) — TODO ---- */
+/* FW(void, os_sleep_ms, 0x??????, u32 ms);            (gx80 0x2e53c)   */
+/* FW(int,  acre_tsk,    0x??????, const T_CTSK *pk);  (gx80 0x2cc70)   */
+/* FW(u32,  sys_ticks,   0x??????, void);              (gx80 0x325e8)   */
+/* FW(int,  get_pri,     0x??????, int tskid, int *p); (gx80 0x2e680)   */
+/* FW(int,  chg_pri,     0x??????, int tskid, int pri);(gx80 0x2ce18)   */
+/* void indicator_set(int id, int state);              (gx80 0x243c2e)  */
