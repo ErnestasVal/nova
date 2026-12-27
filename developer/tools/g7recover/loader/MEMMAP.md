@@ -100,3 +100,13 @@ How to tell (read-only):
   the alias test in this order: `0x710000`, `0x7a2000`, then `0xe10000`, `0xea2000`. The pattern itself (low
   program area unreadable, everything from `0x4c0000` up readable) is a clue that the service window maps
   this range differently from the CPU.
+
+### Result of the careful retry (2026-12-27): tail REJECTED as a load address
+After a clean power cycle (USB device 015, then 017) and with the camera on its live-view screen, the anchor
+windows read fine and confirmed all three anchors again. A single 1 KiB read at `0x710000` then hung the
+dispatcher, as in the two attempts before it. The same block had dumped cleanly in the first session. So
+the service-mode readability of `0x700000..0x820000` changes over time, and its contents (postboot2 bytes,
+then zeros) don't match the program image. Whatever owns the region, it is not an unused, stable tail.
+**The program tail is rejected as `load_addr`** (`build_loader.py` now refuses `0x7a3000`). There is no
+validated G7 load region. Next steps are static: a small reserved gap the firmware never touches, or a split
+load (code and working memory in separately validated places).

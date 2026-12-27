@@ -15,7 +15,10 @@ LOAD_ADDR_LITERAL = 0x74   # blob offset of the load_addr literal (ldr r6,[pc] t
 #   0x1db0000 overlaps a configured image/DMA buffer (0x1e00000 + size); 0xf20000 is heavy config memory.
 # No >=1 MB reserved gap is known yet. The only confirmed-safe region is the program tail
 # 0x7a2ef4..0x820000 (~500 KiB, too small for full NOVA). See MEMMAP.md for how to resolve this.
-REJECT = {0x800000, 0x1db0000, 0xf20000}   # addresses proven unsafe on the G7
+# 0x7a3000 = the page-aligned start of the program tail 0x7a2ef4..0x820000. It was the one region thought safe,
+# but in live view it holds non-image data (postboot2 bytes / zeros) and its readability changes over
+# time (MEMMAP.md, 2026-12-27), so it is rejected too.
+REJECT = {0x800000, 0x1db0000, 0xf20000, 0x7a3000}   # addresses proven unsafe on the G7
 # G7 targets (verified in sdk/g7.h) and the hook.
 G7 = {"fs_open": 0x2bf1cc, "fs_read": 0x2bf2d8, "fs_close": 0x2bf2ca,
       "dcache": 0x40d714, "icache": 0x40d828, "tail": 0x2addf0}
