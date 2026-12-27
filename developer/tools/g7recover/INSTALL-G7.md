@@ -92,6 +92,15 @@ it is unchanged. The facts strip shows "not readable" instead of "not full" for 
 The installer now **recognises, classifies, and builds for the DMC-G7 end-to-end, offline, with no camera read below
 `0x4c0000`** — packages (A1), readable identity anchor (A2), per-body key/model (item 1), USB-constrained state
 detection (item 2), card filename, battery-confirm screen, and the reviewed merge into `data/targets.json`, with the
-installer's own rebuild self-test confirming the packages bit-identical. The next step is **Step 1 of
-`HW-TEST-PLAN.md`** — the loader install (the brick-risk step; the owner's physical go-ahead; recoverable via the
-confirmed stock reflash).
+installer's own rebuild self-test confirming the packages bit-identical.
+
+## Hardware-test staging (P-a / P-b)
+- **Stage binaries built** (`STAGE=1|2|3 sh build_g7.sh`): `out/g7/stage{1,2,3}/GX80LDR.BIN` + `NOVAG7.BIN`.
+- **`g7card.py`** stages the SD card for each test step (clean / bootstrap / corrupt / stage1-3) with the installer's
+  card-safety; `clean` gives the "no NOVA files" card for Step 1. Tested offline against a fake card.
+- The guided `install()` needs a G7 sibling (`install_g7`) — its `backup()` / update-2 / final-check steps read below
+  `0x4c0000`. The full spec is in **`G7-INSTALL-FLOW.md`**, to implement and validate against the first live run; the
+  firmware flash itself works today via the RAM-key + card machinery, with `G7BOOT.LOG` as the loader-state truth.
+
+The next step is **Step 1 of `HW-TEST-PLAN.md`** — the loader install (the brick-risk step; the owner's physical
+go-ahead; recoverable via the confirmed stock reflash).
