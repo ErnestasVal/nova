@@ -38,9 +38,25 @@ Target **tier 1** first: a Live-LUT G7 NOVA with an Fn/HUD selector fits the one
 headroom and avoids the unsolved big-BSS placement problem entirely. The touch menu can come later via
 split load once a second safe region is validated.
 
-## Caveat — numbers are estimates
-No LLVM cross toolchain is installed here (`build.sh` needs clang/ld.lld/llvm-objcopy/llvm-nm for
-`armv7a-none-eabi`), so the sizes above come from the GX80 build breakdown (ENGINEERING-NOTES) and the
-module map, not a real G7 build. To get exact figures: install LLVM, then
-`FLAVOUR=release S9=0 ./build.sh` and trim `LIST` in `build.sh` to the keep-set, reading `_end` vs the
-tail top `0x820000`.
+## Measured sizes (real GX80 builds; code size ≈ the G7's)
+Built with LLVM `armv7a-none-eabi`. The GX80 image size is a valid proxy for the G7 (same sources).
+
+| build | NOVA.BIN (file) | total incl BSS (`_end`-base) | vs 500.3 KiB tail |
+|---|---|---|---|
+| full release | 636156 B = **621 KiB** | ~1030 KiB | file over |
+| `S9=0` | 503872 B = **492.1 KiB** | ~964 KiB (BSS 367 KiB) | **file FITS**, BSS overflows |
+
+`S9=0` section breakdown: `.text` 486 KiB, `.data` 6.5 KiB, `.bss` 367 KiB. Biggest symbols:
+`band` 138 KiB (BSS, menu render), `asset_blob` 134 KiB (text, fonts/icons), `pool` 120 KiB (BSS,
+theme2), `slot0` 24 KiB + `nova_stack` 24 KiB + `spr_chip` 20 KiB (BSS), `cube_cache` 15 KiB (BSS, **keep**).
+
+**So the `S9=0` *file* already fits the tail (492 < 500 KiB) without even dropping the menu/theme/webcam.**
+The remaining problem is BSS (367 KiB). The two biggest BSS items are droppable for a Live-LUT build:
+`band` 138 KiB (needs the full menu) + `pool` 120 KiB (theme2) = **258 KiB**, which takes BSS to ~109 KiB.
+A Live-LUT-minimal build (no menu/theme/webcam/G9, smaller font set) is therefore well under the 500 KiB
+tail for **file + BSS together** — no split load needed. Exact figure needs a `NOVA_LUT_ONLY` build flag
+that stubs those modules (the way `-DNOVA_NO_S9` stubs the S9 menu); dropping a module from `build.sh`'s
+`LIST` without a stub fails to link (e.g. `theme2_apply` undefined).
+
+Fixed in passing: the `S9=0` build was broken (`i18n.c` called `nm_language()` from the dropped
+`natmenu.c`); guarded under `NOVA_NO_S9`.

@@ -98,7 +98,13 @@ static int load(int li)                                 /* 0 = ok; English needs
     if (r) i18n_stats[1]++; else i18n_stats[0]++;
     gen_no++; return r;
 }
-int i18n_wanted(void) { int l = cfg.lang; if (l > 0 && l < NL) return l; int cam = nm_language(); return cam >= 0 && cam < 28 ? CAM[cam] : 1; }   /* the camera language byte 0x3c64e70 (natmenu.c) */
+int i18n_wanted(void) { int l = cfg.lang; if (l > 0 && l < NL) return l;
+#ifdef NOVA_NO_S9
+    return 1;                                                        /* S9: no natmenu -> default to English */
+#else
+    int cam = nm_language(); return cam >= 0 && cam < 28 ? CAM[cam] : 1;   /* the camera language byte 0x3c64e70 (natmenu.c) */
+#endif
+}
 int i18n_last_error;
 void i18n_tick(void)                                     /* NOVA's task: load the language when the wish changes */
 {
