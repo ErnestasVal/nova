@@ -35,3 +35,26 @@ Used/owned at 1 MB granularity: `0x820000..0xef0000`, `0x1300000..0x1cf0000`, `0
 3. Also place NOVA's `FAR`/scratch (GX80: `0x7dd300..0x800000` tail + pools) in confirmed-safe G7 RAM.
 
 `build_loader.py` therefore **requires** an explicit `--load-addr`; it will not bake in a guess.
+
+## Static allocator analysis (no camera) — both free candidates are UNSAFE
+
+Classified the service-mode "free" regions by searching the decrypted firmware for config references
+(a reserved gap is sparsely referenced; a buffer/heap has its base in `{base,size}` config). Calibrated
+against the GX80's *known-working* load region `0x800000` (5329 refs/MB) so "referenced" alone isn't the
+test.
+
+Result — **neither free region is a reserved gap:**
+- **cand1 `0x1db0000`** overlaps configured image/DMA buffers: `0x1e00000` appears with size entries
+  `0x600000` (6 MB) and `0x100000` (1 MB), and `0x1d00000` is a 49-entry pointer table (a buffer base).
+  It probes `0x00` only because those buffers are empty in service mode; they fill during live-view /
+  recording. **REJECT.**
+- **cand2 `0xf20000`** is heavily referenced config memory (53858 refs/MB, 1203 aligned constants).
+  **REJECT.**
+
+**The only region confirmed safe is the program's own free tail `0x7a2ef4..0x820000` (~500 KiB)** — but
+that is smaller than NOVA's ~565 KiB loaded image (and far smaller than its ~1.1 MB image+BSS). So:
+the G7's RAM is more fully used than the GX80's — there is no obvious ≥1 MB reserved gap. Resolving the
+load address needs one of: (a) a **slim G7 NOVA** that fits the program tail; (b) a finer hunt for a
+small reserved gap plus **live dumps taken at successive boot stages** (service-mode snapshots cannot
+prove a region stays free under operation); or (c) splitting NOVA's load (code in the tail, BSS in a
+separately-validated spot). `build_loader.py` now rejects `0x800000`, `0x1db0000`, and `0xf20000`.

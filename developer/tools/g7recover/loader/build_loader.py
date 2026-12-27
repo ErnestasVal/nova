@@ -10,10 +10,12 @@ from pathlib import Path
 
 BLOB_ADDR = 0x3f000
 LOAD_ADDR_LITERAL = 0x74   # blob offset of the load_addr literal (ldr r6,[pc] target)
-# GX80 uses load_addr 0x800000; that is INVALID on the G7 (only 128 KiB free there, 0x820000+ is live
-# firmware -- see MEMMAP.md). You MUST pass a --load-addr in a free region CONFIRMED across operational
-# states. Candidates from a service-mode dump (NOT yet validated under live view/record/playback):
-#   0x1db0000 (~5 MB free)   0xf20000 (~3 MB free)
+# GX80 uses load_addr 0x800000; that is INVALID on the G7 (0x820000+ is live firmware -- MEMMAP.md).
+# The two large "free" regions also turned out to be UNSAFE buffer memory under static analysis:
+#   0x1db0000 overlaps a configured image/DMA buffer (0x1e00000 + size); 0xf20000 is heavy config memory.
+# No >=1 MB reserved gap is known yet. The only confirmed-safe region is the program tail
+# 0x7a2ef4..0x820000 (~500 KiB, too small for full NOVA). See MEMMAP.md for how to resolve this.
+REJECT = {0x800000, 0x1db0000, 0xf20000}   # addresses proven unsafe on the G7
 # G7 targets (verified in sdk/g7.h) and the hook.
 G7 = {"fs_open": 0x2bf1cc, "fs_read": 0x2bf2d8, "fs_close": 0x2bf2ca,
       "dcache": 0x40d714, "icache": 0x40d828, "tail": 0x2addf0}
@@ -51,8 +53,8 @@ def main() -> int:
                     help="RAM base to load NOVA into. 0x800000 is INVALID on the G7; use a validated "
                          "free region (see MEMMAP.md). Candidates: 0x1db0000, 0xf20000.")
     a = ap.parse_args()
-    if a.load_addr == 0x800000:
-        print("refusing: 0x800000 is live firmware on the G7 (would brick). See MEMMAP.md.", file=sys.stderr)
+    if a.load_addr in REJECT:
+        print(f"refusing: {a.load_addr:#x} is proven unsafe on the G7 (would brick). See MEMMAP.md.", file=sys.stderr)
         return 2
     if not (a.load_addr & 0xFFF) == 0:
         print("load_addr should be page-aligned", file=sys.stderr); return 2

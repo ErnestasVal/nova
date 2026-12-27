@@ -1,6 +1,6 @@
 {
  "blob_addr": 258048,
- "blob": "7fb588b01a4c1b4ee0680130e060684613a10222002380f2d9f82060d8b9684631464ff4801280f257f960600546684680f24bf90c2d0edb30680f4988420ad130462946cef366ebcef3eeeb06f1090120468847a06008b0bde87f406ef2c8be613a5c475838304c44522e42494e000000f103000000db0147584c44ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000",
+ "blob": "7fb588b01a4c1b4ee0680130e060684613a10222002380f2d9f82060d8b9684631464ff4801280f257f960600546684680f24bf90c2d0edb30680f4988420ad130462946cef366ebcef3eeeb06f1090120468847a06008b0bde87f406ef2c8be613a5c475838304c44522e42494e000000f103000000000047584c44ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000",
  "hooks": [
   {
    "addr": "0x2ae51e",
@@ -8,7 +8,7 @@
    "new": "90f56ffd"
   }
  ],
- "load_addr": 31129600,
+ "load_addr": 0,
  "max_len": 1048576,
- "_WARNING": "load_addr must be free RAM confirmed across live-view/record/playback, not just service mode (see MEMMAP.md). Not flash-ready until that is done."
+ "_WARNING": "load_addr NOT SET. 0x800000/0x1db0000/0xf20000 are all proven unsafe on the G7 (see MEMMAP.md). No >=1 MB reserved gap found yet; only the ~500 KiB program tail (0x7a2ef4..0x820000) is confirmed safe. Run build_loader.py --load-addr <validated> once a safe region is established. NOT flash-ready."
 }
