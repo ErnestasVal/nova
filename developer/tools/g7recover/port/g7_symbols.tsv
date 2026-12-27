@@ -7,11 +7,11 @@ dcache_clean_invalidate	0x40d600	arm	-	CONFIRMED	loops MCR DCCIMVAC(c7,c14,1); b
 irq_disable	0x40d5e0	arm	~0x31ccc	CONFIRMED	mrs/orr#0x80/msr cpsr_c (CPSID i); leaf. NOTE: no prev-state return
 irq_enable	0x40d5f0	arm	~0x31d60	CONFIRMED	mrs/bic#0x80/msr cpsr_c (CPSIE i); leaf
 # --- TODO (next): filesystem + task/kernel (Thumb) ---
-fs_open	0x2b0260	thumb	0x31777c	CONFIRMED(ghidra)	maps access(1->2,2->4,else1)+disp(->0x400/0x200/0x100) to open flags, path p2, calls FAT open 0x12b976; 14 callers
-fs_read	0x2b04fa	thumb	0x317888	CONFIRMED(ghidra)	caller 0x3abd50 loads 0x20/0x10 bytes then parses them; (handle,buf,len,*nread,flush,mode)
-fs_write	0x2b05c0	thumb	0x3178c6	CONFIRMED(ghidra)	caller 0x3ac300 fills buffer (=1,param2) BEFORE call; (handle,buf,len,*nwritten,flush,mode)
-fs_close	0x2b03ee	thumb	0x31787a	CONFIRMED(ghidra)	1 handle arg, clears descriptor-table slots (release); 22 callers; was auto-mislabelled fs_open
-fs_seek	0x2b06ec	thumb	0x317902	CONFIRMED(ghidra)	(handle,offset,whence,mode); negates offset when whence==1 (SEEK_CUR), FAT seek 0x1371ae
+fs_open	0x2bf1cc	thumb	0x31777c	CONFIRMED(gx80-match)	[CORRECTED from 0x2b0260; byte-identical to GX80 fs_open 0x31777c] maps access(1->2,2->4,else1)+disp(->0x400/0x200/0x100) to open flags, path p2, calls FAT open 0x12b976; 14 callers
+fs_read	0x2bf2d8	thumb	0x317888	CONFIRMED(gx80-match)	[CORRECTED from 0x2b04fa] caller 0x3abd50 loads 0x20/0x10 bytes then parses them; (handle,buf,len,*nread,flush,mode)
+fs_write	0x2bf316	thumb	0x3178c6	CONFIRMED(gx80-match)	[CORRECTED from 0x2b05c0] caller 0x3ac300 fills buffer (=1,param2) BEFORE call; (handle,buf,len,*nwritten,flush,mode)
+fs_close	0x2bf2ca	thumb	0x31787a	CONFIRMED(gx80-match)	[CORRECTED from 0x2b03ee] 1 handle arg, clears descriptor-table slots (release); 22 callers; was auto-mislabelled fs_open
+fs_seek	0x2bf352	thumb	0x317902	CONFIRMED(gx80-match)	[CORRECTED from 0x2b06ec; 22/24 body match to GX80 fs_seek] (fs_file*,pos); negates offset when whence==1 (SEEK_CUR), FAT seek 0x1371ae
 os_sleep_ms	0x2e244	thumb	0x2e53c	CONFIRMED(ghidra)	=dly_tsk; current task->wait, timeout=ms+1; 85 callers
 acre_tsk	0x2c978	thumb	0x2cc70	CONFIRMED(bytesig)	GX80 acre_tsk prologue byte-matches G7 0x2c978 (unique); T_CTSK validation (task!=0,stksz>=200,pri 1..0x1ff); creator FUN_0002d600; cre_tsk=0x2d6e8
 dly_tsk	0x2e244	thumb	0x2e53c	CONFIRMED(ghidra)	same as os_sleep_ms

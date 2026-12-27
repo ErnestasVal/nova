@@ -24,25 +24,27 @@ import capstone
 BASE = 0x20000
 
 # known GX80 v1.2 symbols (from developer/sdk/gx80.h) -> we want each one's G7 twin.
+# GX80 addresses are firmware v1.3 here (translated from the sdk/gx80.h v1.2 values via
+# developer/tools/port13/addrmap_v12_v13.tsv), so pass --gx80 the decrypted v1.3 program.
 KNOWN_GX80 = {
-    # the targets we still need:
     "acre_tsk":      (0x2cc70, True),
-    "indicator_set": (0x243c2e, True),
-    # cross-check (already found on G7; confirm the matcher agrees):
-    "fs_open":       (0x31777c, True),
-    "fs_read":       (0x317888, True),
-    "fs_write":      (0x3178c6, True),
-    "fs_close":      (0x31787a, True),
+    "indicator_set": (0x243cae, True),
+    "fs_open":       (0x317850, True),
+    "fs_read":       (0x31795c, True),
+    "fs_write":      (0x31799a, True),
+    "fs_close":      (0x31794e, True),
+    "fs_seek":       (0x3179d6, True),
     "os_sleep_ms":   (0x2e53c,  True),   # == dly_tsk
     "sys_ticks":     (0x325e8,  True),
     "get_pri":       (0x2e680,  True),
     "chg_pri":       (0x2ce18,  True),
-    "acre_tsk_note": (0x2cc70,  True),
 }
-# G7 twins already confirmed, for scoring the matcher's accuracy on the cross-check set:
+# The G7 twins we resolved, so the matcher's output is self-checking: every row must say MATCH.
 G7_KNOWN = {
-    "fs_open": 0x2b0260, "fs_read": 0x2b04fa, "fs_write": 0x2b05c0, "fs_close": 0x2b03ee,
-    "os_sleep_ms": 0x2e244, "sys_ticks": 0x32348, "get_pri": 0x2e388, "chg_pri": 0x2cb20,
+    "acre_tsk": 0x2c978, "indicator_set": 0x23ca96,
+    "fs_open": 0x2bf1cc, "fs_read": 0x2bf2d8, "fs_write": 0x2bf316, "fs_close": 0x2bf2ca,
+    "fs_seek": 0x2bf352, "os_sleep_ms": 0x2e244, "sys_ticks": 0x32348,
+    "get_pri": 0x2e388, "chg_pri": 0x2cb20,
 }
 
 md = capstone.Cs(capstone.CS_ARCH_ARM, capstone.CS_MODE_THUMB)

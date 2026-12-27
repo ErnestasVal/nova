@@ -26,27 +26,15 @@ static void (* const dcache_clean_invalidate)(void *addr, u32 len) = (void (*)(v
 static inline u32  irq_lock(void)      { u32 s; __asm__ volatile("mrs %0, cpsr\n\tcpsid i" : "=r"(s) :: "memory"); return s; }
 static inline void irq_restore(u32 st) { __asm__ volatile("msr cpsr_c, %0" :: "r"(st) : "memory"); }
 
-/* ---- filesystem (Thumb) -- CONFIRMED via Ghidra decompile + caller analysis (g7_symbols.tsv).
- * NOTE: the G7 file API is RICHER than the GX80's 4/3-arg wrappers. Signatures below are the observed
- * ones; a NOVA port adapts its callers (fw.c) to them, or adds thin wrappers. 0 = success for all.
- * The shared descriptor resolvers are FUN_002afa42 / FUN_0011b444 (not exported here). */
-
-/* open: builds open flags from `access` (1->RD,2->WR,else RDWR) and `disp` (create/truncate: ->0x400/
- * 0x200/0x100); returns the handle via `out`. From caller 0x3abd50: fs_open(dev,&h,path,access,disp,flags). */
-FW(int, fs_open,  0x2b0260, void *dev, fs_file **out, const char *path, int access, int disp, int flags);
-/* read into `buf` (<=len), bytes read in *nread. From caller 0x3abd50 (loads 0x20/0x10 bytes, then parses). */
-FW(int, fs_read,  0x2b04fa, fs_file *f, void *buf, u32 len, u32 *nread, int flush, const char *mode);
-/* write `buf` (len bytes), bytes written in *nwritten. From caller 0x3ac300 (buffer filled before call). */
-FW(int, fs_write, 0x2b05c0, fs_file *f, const void *buf, u32 len, u32 *nwritten, int flush, const char *mode);
-/* close/release the handle (clears descriptor-table slots). One arg. */
-FW(int, fs_close, 0x2b03ee, fs_file *f);
-/* seek: whence==1 is SEEK_CUR (offset is negated); `mode`/`whence` select the base. */
-FW(int, fs_seek,  0x2b06ec, fs_file *f, int offset, int whence, u32 mode);
-
-/* aux file-API members (not needed by the core port, labelled for reference):
- *   0x2b08b8 path op (delete/unlink; seen in cleanup paths)   0x2b1118 path-flag op (chmod/mkdir?)
- *   0x2b121a / 0x2b1392 directory enumerate (opendir/readdir + closedir)
- *   0x2b1e3a path-prep helper (called before opens)           0x2b06ec..0x2b1e7e is the file module */
+/* ---- filesystem (Thumb) -- CONFIRMED by GX80<->G7 match (match_gx80.py): each G7 twin is
+ * instruction-for-instruction identical to its GX80 fs function, so these carry the GX80 signatures
+ * from sdk/gx80.h unchanged. (An earlier pass had mislabelled a different, lower file layer at
+ * 0x2b0xxx with richer 6-arg wrappers; the byte-exact GX80 match corrected it.) 0 = success. */
+FW(int, fs_open,  0x2bf1cc, fs_file *f, const char *path, int mode, int access);  /* GX80 0x31777c; read:(2,0) write:(1,1) */
+FW(int, fs_read,  0x2bf2d8, fs_file *f, void *buf, u32 len);                       /* GX80 0x317888 */
+FW(int, fs_write, 0x2bf316, fs_file *f, const void *buf, u32 len);                 /* GX80 0x3178c6 */
+FW(int, fs_close, 0x2bf2ca, fs_file *f);                                           /* GX80 0x31787a */
+FW(int, fs_seek,  0x2bf352, fs_file *f, u32 pos);                                  /* GX80 0x317902 */
 
 /* ---- kernel (uITRON-style service calls) (Thumb) -- CONFIRMED via Ghidra decompile.
  * Found by behaviour (no string anchors): uITRON error returns (E_ID 0xffffffee, E_PAR 0xffffffef,
