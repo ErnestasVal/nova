@@ -6,8 +6,9 @@
 # relocations kept for the bootstrap), out/g7/nova_g7.sym, a size report and the GX80-address safety scan.
 set -e
 cd "$(dirname "$0")"
-OUT=out/g7; mkdir -p "$OUT"
-CF="--target=armv7a-none-eabi -mthumb -mcpu=cortex-a7 -mfloat-abi=soft -O3 -ffreestanding -fno-builtin -nostdlib -fno-pic -mno-movt -mno-unaligned-access -ffunction-sections -fdata-sections -Isdk_g7 -Isdk -Isrc -Wall -Wno-misleading-indentation -Wno-parentheses -Wno-unused-function -DNOVA_FW=22 -DNOVA_LUT_ONLY -DNOVA_G7"
+STAGE=${STAGE:-3}                                    # HW-TEST-PLAN.md: 1 Live LUT, 2 + HUD, 3 + key selector (full)
+OUT=out/g7/stage$STAGE; mkdir -p "$OUT"
+CF="--target=armv7a-none-eabi -mthumb -mcpu=cortex-a7 -mfloat-abi=soft -O3 -ffreestanding -fno-builtin -nostdlib -fno-pic -mno-movt -mno-unaligned-access -ffunction-sections -fdata-sections -Isdk_g7 -Isdk -Isrc -Wall -Wno-misleading-indentation -Wno-parentheses -Wno-unused-function -DNOVA_FW=22 -DNOVA_LUT_ONLY -DNOVA_G7 -DNOVA_G7_STAGE=$STAGE"
 # the LUT_ONLY module set without native.c / pstyle.c (GX80-only firmware integration), plus their G7 stubs
 LIST="fw gfx feat looks lut3d cube ui filmdb hud disp ovl lutc i18n lut_only g7_stubs"   # assets: G7 subset below
 T=$(mktemp -d -p .)
@@ -41,4 +42,4 @@ if python3 -c "import unicorn" 2>/dev/null; then   # emulate the bootstrap: norm
   python3 $B/emu_g7boot.py $OUT | tail -1 | grep -q "ALL PASS" || { python3 $B/emu_g7boot.py $OUT; echo "G7: bootstrap emulation FAILED"; exit 7; }
   echo "G7 bootstrap emulation: ALL PASS"
 else echo "G7: unicorn not installed: bootstrap emulation SKIPPED"; fi
-echo "G7: card files out/g7/GX80LDR.BIN + out/g7/NOVAG7.BIN -- NOT FLASH-TESTED; hardware steps only with the owner's go-ahead"
+echo "G7 stage $STAGE: card files $OUT/GX80LDR.BIN + $OUT/NOVAG7.BIN -- NOT FLASH-TESTED; hardware steps only with the owner's go-ahead"

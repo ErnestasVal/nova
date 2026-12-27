@@ -12,6 +12,14 @@
 #ifndef G7_ADDR_H
 #define G7_ADDR_H
 
+/* hardware test stage (tools/g7recover/HW-TEST-PLAN.md, build_g7.sh STAGE=n): 1 = Live LUT only (no HUD, no key hook,
+ * a LUT forced on), 2 = + HUD (display ownership), 3 = + key selector (the full M1/M2 build) */
+#ifndef NOVA_G7_STAGE
+#define NOVA_G7_STAGE 3
+#endif
+#define G7_MEMMODE        0x0355b18cu /* = g7_state.h ST_MEMMODE_ADDR (live: 0x1a in live view) */
+#define G7_MEMMODE_LIVE   0x1au
+
 /* ================= image engine (Live LUT): LUT-ENGINE.md ================= */
 #define G7_IP_SITE        0xf0812u    /* bl 0xfd610 (GX80 0xe6842 bl 0xf7024): 8/8 context, instruction-identical */
 #define G7_IP_SITE_H0     0xf00cu     /* original halfwords 0c f0 fd fe */

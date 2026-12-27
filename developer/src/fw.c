@@ -540,8 +540,10 @@ static void nova_bringup(int first)
     nova_block_flip = 0; inject_mask = 0; wait_release = 0; hold_scans = 0; replay_scans = 0; combo_fired = 0;   /* nothing stale after a warm restart */
     hud_suspend(0); hud_recheck(); disp_reset();                        /* night 4: a warm restart never leaves the screen frozen */
     if (!first) { extern void can_lease_forget(void); lease_forget(); can_lease_forget(); }
+#if !defined(NOVA_G7) || NOVA_G7_STAGE >= 3                             /* G7 hardware stages 1-2: no key hook yet */
     if (key_hook_site_ok()) S.hook_ok = (u32)install_key_hook();        /* original bytes checked (also after a warm restart) */
     else if (!first && (p_peek16(KEY_SITE) & 0xf800) == 0xf000) S.hook_ok = 1;   /* our own bl survived a warm restart */
+#endif
     boot_progress(2); boot_pump();
     nova_boot.stage = NB_RUNNING; nova_boot.t_running = sys_ticks();
     if (first) feat_boot_apply();                                        /* settings from NOVA.CFG (feat.c: what is and is not re-applied) */

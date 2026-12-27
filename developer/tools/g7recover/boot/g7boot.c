@@ -6,20 +6,24 @@
  *      power-switch restart: RAM keeps the patches, its task and pool blocks are gone), then clear the veneers;
  *   2. create the boot task and return.
  * In the boot task (pool calls need a task context: pget_mpl checks it):
+ *   2b. wait until the camera is on its live-view screen (UI app 1, memmode 0x1a: both confirmed live), at most 30 s:
+ *      NOVA itself waits for that too, and the pools are then in the state measured on the camera;
  *   3. read the a:\NOVAG7.BIN header and check it (magic, sizes against the pool budgets);
  *   4. for pools 3 / 4 / 11: require the largest free block to keep a margin after NOVA's block (ref_mpl), then
  *      pget_mpl the block (+64 for 64-byte alignment);
  *   5. read the image into the main block, read + apply the relocation table, verify the checksum over image + table;
  *   6. zero the main BSS and both far blocks (they were BSS on the GX80); clean the D-cache, invalidate the I-cache;
  *   7. call NOVA's entry (it creates NOVA's task and returns).
- * Any failure: the blocks are given back, NOVA is not started, the camera stays stock. g7boot_st (fixed address,
- * readable over USB) records the step reached and the reason.
+ * Any failure: the blocks are given back, NOVA is not started, the camera stays stock. The outcome (step, reason,
+ * block addresses) goes to a:\G7BOOT.LOG in every case (g7boot_st lives below 0x4c0000, where service-mode reads hang).
  */
 #include "g7.h"
 #include "g7_addr.h"
 
 #define LOAD_BASE  0x3c800u
 #define NOVA_PATH  "a:\\NOVAG7.BIN"
+#define LOG_PATH   "a:\\G7BOOT.LOG"
+#define READY_MS   30000u
 #define HDR_SIZE   48u
 #define FAR_V      0x40000000u
 #define SCR_V      0x50000000u
@@ -109,14 +113,34 @@ static void *grab(int pool, u32 size, u32 keep, void **raw)
 }
 static void zero(u32 a, u32 n) { for (u32 *p = (u32 *)a, *e = (u32 *)(a + n); p < e; p++) *p = 0; }
 
+static char *hex8(char *p, u32 v) { for (int i = 28; i >= 0; i -= 4) { u32 d = (v >> i) & 15; *p++ = (char)(d < 10 ? '0' + d : 'a' + d - 10); } return p; }
+static char *put(char *p, const char *s) { while (*s) *p++ = *s++; return p; }
+static void write_log(void)                             /* one line, replaces the file; failures here are ignored */
+{
+    static char b[128]; char *p = b;
+    p = put(p, "G7BOOT step="); p = hex8(p, g7boot_st.step); p = put(p, " why="); p = hex8(p, g7boot_st.why);
+    p = put(p, " main="); p = hex8(p, g7boot_st.main); p = put(p, " far="); p = hex8(p, g7boot_st.far);
+    p = put(p, " scr="); p = hex8(p, g7boot_st.scr); p = put(p, " nrel="); p = hex8(p, g7boot_st.nrel);
+    p = put(p, " restored="); p = hex8(p, g7boot_st.restored); p = put(p, "\n");
+    fs_file lf;
+    if (fs_open(&lf, LOG_PATH, 1, 1)) return;
+    fs_write(&lf, b, (u32)(p - b)); fs_close(&lf);
+}
+static int camera_ready(void) { return *(volatile u32 *)G7_UI_APP == 1 && *(volatile u32 *)G7_MEMMODE == G7_MEMMODE_LIVE; }
+
 static void boot_task(u32 exinf)
 {
     (void)exinf;
     void *r3 = 0, *r4 = 0, *r11 = 0;
     u32 h[12];
     g7boot_st.step = ST_TASK; g7boot_st.t_task = sys_ticks();
-    dly_tsk(200);
-    if (fs_open(&f, NOVA_PATH, 2, 0)) { fail(1); goto idle; }
+    u32 t0 = sys_ticks(), stable = 0;
+    while (stable < 10) {                                   /* 1 s on the live-view screen */
+        stable = camera_ready() ? stable + 1 : 0;
+        if (sys_ticks() - t0 > READY_MS) { fail(9); goto log; }
+        dly_tsk(100);
+    }
+    if (fs_open(&f, NOVA_PATH, 2, 0)) { fail(1); goto log; }
     g7boot_st.step = ST_HDR;
     if (rd(h, HDR_SIZE) != HDR_SIZE || h[0] != 0x3137474eu || h[1] != HDR_SIZE) { fail(2); goto close; }
     u32 fsz = h[2], msz = h[3], far = h[4], scr = h[5], nrel = h[6], entry = h[7], csum = h[10];
@@ -148,6 +172,7 @@ static void boot_task(u32 exinf)
     zero(m + fsz, msz - fsz); zero(fb, far); zero(sb, scr);
     dcache_clean((void *)m, msz); g7b_icache_all();
     g7boot_st.step = ST_STARTED;
+    write_log();                                            /* before NOVA runs: its own card log is NOVA.RUN */
     g7boot_st.entry_ret = (u32)((int (*)(void *))(m + entry))((void *)0x3f100);   /* NOVA's entry: creates its task */
     g7boot_st.t_done = sys_ticks();
     goto idle;
@@ -157,6 +182,8 @@ release:
     if (r11) REL_MPL(11, r11);
 close:
     fs_close(&f);
+log:
+    write_log();
 idle:
     for (;;) dly_tsk(1000);
 }

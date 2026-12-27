@@ -9,6 +9,7 @@ Runs the real bootstrap binary at 0x3c800 the way the SD loader calls it, then i
   3 corrupted NOVAG7.BIN: refused by the checksum, blocks released, NOVA's entry never called
   4 a pool without the required free margin: refused before loading, nothing allocated is kept
   5 no NOVAG7.BIN on the card: refused, nothing allocated
+  6 the camera never reaches live view: refused after 30 s, nothing allocated; G7BOOT.LOG written in every case
 
     python3 emu_g7boot.py out/g7          (after build_g7.sh)
 """
@@ -29,7 +30,7 @@ VENEER = 0x3ef00
 STOP = 0x00100000                       # sentinel return address (mapped, never real code)
 FW = {  # G7 addresses (src/g7_addr.h, sdk/g7.h) -> name
     0x2bf1cc: "fs_open", 0x2bf2d8: "fs_read", 0x2bf2ca: "fs_close", 0x339c8: "ref_mpl", 0x2e724: "pget_mpl",
-    0x2ef4c: "rel_mpl", 0x2e244: "dly_tsk", 0x32348: "sys_ticks", 0x2c978: "acre_tsk", 0x40d714: "dcache_clean",
+    0x2ef4c: "rel_mpl", 0x2e244: "dly_tsk", 0x2bf316: "fs_write", 0x32348: "sys_ticks", 0x2c978: "acre_tsk", 0x40d714: "dcache_clean",
 }
 SITES = [  # (site, original bytes) = g7boot.c SITES
     (0xf0812, bytes([0x0c, 0xf0, 0xfd, 0xfe])), (0x2c9016, bytes([0xff, 0xf7, 0x38, 0xfe])),
@@ -58,14 +59,17 @@ def syms(path):
 
 
 class Run:
-    def __init__(self, outdir, novabin, free=FREE, warm=False):
+    def __init__(self, outdir, novabin, free=FREE, warm=False, live=True):
         self.boot = open(os.path.join(outdir, "GX80LDR.BIN"), "rb").read()
         self.sym = syms(os.path.join(outdir, "g7boot.sym"))
         self.nova = novabin
         self.free = dict(free)
         self.mu = mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
-        for base, size in ((0, 0x1000000), (0x01b00000, 0x00200000), (0x02700000, 0x00300000)):
+        for base, size in ((0, 0x1000000), (0x01b00000, 0x00200000), (0x02700000, 0x00300000), (0x03500000, 0x00100000)):
             mu.mem_map(base, size)
+        if live:                                               # the live-view anchors (src/g7_addr.h, confirmed on the camera)
+            mu.mem_write(0x01b6d8ec, struct.pack("<I", 1)); mu.mem_write(0x0355b18c, struct.pack("<I", 0x1a))
+        self.ticks, self.log, self.logname = 1000, b"", None
         mu.mem_write(LOAD, self.boot)
         for a, o in SITES:
             mu.mem_write(a, o)
@@ -106,7 +110,9 @@ class Run:
         r = [mu.reg_read(x) for x in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)]
         if name == "fs_open":
             path = mu.mem_read(r[1], 40).split(b"\0")[0].decode()
-            if path.upper().endswith("NOVAG7.BIN") and self.nova is not None:
+            if path.upper().endswith("G7BOOT.LOG") and r[2] == 1:
+                self.files[r[0]] = "log"; self.logname = path; self.log = b""; self.ret(0)
+            elif path.upper().endswith("NOVAG7.BIN") and self.nova is not None:
                 self.files[r[0]] = 0; self.ret(0)
             else:
                 self.ret(1)
@@ -114,6 +120,9 @@ class Run:
             pos = self.files.get(r[0], None)
             data = self.nova[pos:pos + r[2]] if pos is not None else b""
             mu.mem_write(r[1], data); self.files[r[0]] = pos + len(data); self.ret(len(data))
+        elif name == "fs_write":
+            assert self.files.get(r[0]) == "log", "write to a file other than the log"
+            self.log += bytes(mu.mem_read(r[1], r[2])); self.ret(r[2])
         elif name == "fs_close":
             self.files.pop(r[0], None); self.ret(0)
         elif name == "ref_mpl":
@@ -125,11 +134,11 @@ class Run:
             self.released.append((r[0], r[1])); self.ret(0)
         elif name == "dly_tsk":
             st = self.state()
-            if st["step"] & 0x80 or st["step"] == 7:               # done (started or failed): the task idles
+            if (st["step"] & 0x80 or st["step"] == 7) and r[0] == 1000:   # done (started or failed): the task idles
                 self.stop_reason = "idle"; mu.emu_stop(); return
-            self.ret(0)
+            self.ticks += r[0]; self.ret(0)
         elif name == "sys_ticks":
-            self.ret(1234)
+            self.ret(self.ticks)
         elif name == "acre_tsk":
             pk = struct.unpack("<6I", mu.mem_read(r[0], 24)); self.task = pk; self.ret(5)
         elif name == "dcache_clean":
@@ -179,6 +188,8 @@ def main():
     ok &= check("NOVA entry called once with r0 = 0x3f100", r.entry_calls == [0x3f100], str([hex(x) for x in r.entry_calls]))
     ok &= check("blocks 64-aligned, kept (nothing released)", m % 64 == 0 and fb % 64 == 0 and sb % 64 == 0 and not r.released)
     ok &= check("stock sites untouched", all(bytes(r.mu.mem_read(a, 4)) == o for a, o in SITES))
+    ok &= check("G7BOOT.LOG written before NOVA starts", r.log.startswith(b"G7BOOT step=00000007 why=00000000 main=%08x" % m),
+                r.log.decode(errors="replace").strip())
 
     print("2 warm restart (patched sites + veneers left by a previous NOVA)")
     r = Run(outdir, nova, warm=True); st = r.run()
@@ -192,6 +203,7 @@ def main():
     bad = bytearray(nova); bad[hs + 0x1000] ^= 0x01
     r = Run(outdir, bytes(bad)); st = r.run()
     ok &= check("refused by checksum (why 8)", st["step"] & 0x80 and st["why"] == 8, f"step {st['step']:#x} why {st['why']}")
+    ok &= check("log says why 8", b"why=00000008" in r.log)
     ok &= check("NOVA entry not called", not r.entry_calls)
     ok &= check("all 3 blocks released", sorted(p for p, _ in r.released) == [3, 4, 11], str(r.released))
 
@@ -205,6 +217,12 @@ def main():
     print("5 no NOVAG7.BIN on the card")
     r = Run(outdir, None); st = r.run()
     ok &= check("refused (why 1), nothing allocated", st["step"] & 0x80 and st["why"] == 1 and not r.alloc, f"step {st['step']:#x} why {st['why']}")
+
+    print("6 camera never reaches live view")
+    r = Run(outdir, nova, live=False); st = r.run()
+    ok &= check("refused after the 30 s wait (why 9), nothing allocated", st["step"] & 0x80 and st["why"] == 9 and not r.alloc,
+                f"step {st['step']:#x} why {st['why']}, waited {r.ticks - 1000} ms")
+    ok &= check("log says why 9", b"why=00000009" in r.log, r.log.decode(errors="replace").strip())
 
     print("emu_g7boot: " + ("ALL PASS" if ok else "FAILURES"))
     return 0 if ok else 2

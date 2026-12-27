@@ -490,6 +490,9 @@ void hud_tick(u32 now)
 
 int hud_install(void)
 {
+#if defined(NOVA_G7) && NOVA_G7_STAGE < 2
+    return -1;                                                           /* G7 hardware stage 1: no display hooks yet */
+#endif
     if (installed) return 1;
     if (!surf_rec()) return -4;
     int r = disp_install();                                              /* the swap funnel carries the composition */

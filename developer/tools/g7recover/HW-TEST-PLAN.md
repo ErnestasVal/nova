@@ -25,13 +25,20 @@ The bootstrap itself checks the file (magic, sizes, checksum) and the pools' fre
 its blocks back and leaves the camera stock.
 
 ## Pre-work before step 1 (code, no camera)
-- **P1 bootstrap log to the card.** `g7boot_st` lives at ~`0x3d9xx`, and service-mode reads below `0x4c0000` hang the
+- **P1 DONE — bootstrap log to the card.** `g7boot_st` lives at ~`0x3d9xx`, and service-mode reads below `0x4c0000` hang the
   camera, so the bootstrap's status cannot be read over USB. It should write its step/why/block addresses to
   `a:\G7BOOT.LOG` at the end of its task (success or failure). NOVA's own `NOVA.RUN` and its state are readable once
   it runs (they live in the pool-3 block, `0x27…`, which reads safely).
-- **P2 stage switch.** NOVA installs the image-engine hook, the display/HUD hooks and the key hook in one bring-up.
+  Done: one line `G7BOOT step= why= main= far= scr= nrel= restored=` (hex) on every outcome, written before NOVA's
+  entry on success. The bootstrap now also **waits for the live-view screen** (UI app 1 + memmode 0x1a for 1 s, at most
+  30 s, else why 9) before touching the card or the pools. why codes: 1 no NOVAG7.BIN, 2 bad header, 3 sizes over
+  budget, 4 a pool without its margin, 5/6 short read, 7 bad relocation offset, 8 checksum, 9 no live view.
+- **P2 DONE — stage switch.** NOVA installs the image-engine hook, the display/HUD hooks and the key hook in one bring-up.
   Add a G7 build stage (`build_g7.sh STAGE=1|2|3`): 1 = Live LUT only (image-engine hook; fixed LUT, no HUD, no key
   hook), 2 = + HUD (display ownership hooks), 3 = + key selector. Each stage is a separate `NOVAG7.BIN`.
+  Done: `STAGE=n sh build_g7.sh` -> `out/g7/stage<n>/` (GX80LDR.BIN + NOVAG7.BIN). Checked in the binaries: stage 1
+  `hud_install` returns at once and forces a LUT on if NOVA.CFG selects none; the key-hook site appears only in stage 3.
+  All three stages pass the full chain (scan, budgets, relocation proof, bootstrap emulation 6 scenarios).
 - **P3 installer entries.** The loader (`loader/loader_g7.json`, regenerated for `0x3c800` / `0x2800`) must be wired
   into the installer's G7 target and reviewed. Not prepared yet; the owner decides when.
 

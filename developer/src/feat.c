@@ -1379,6 +1379,9 @@ static char boot_note[80];
 const char *feat_boot_note(void) { return boot_note; }
 void feat_boot_apply(void)
 {
+#if defined(NOVA_G7) && NOVA_G7_STAGE == 1
+    if (!cfg.lut && n_luts) cfg.lut = 1;                                 /* G7 stage 1: no selector yet, so a LUT is on to see */
+#endif
     feat_apply_look(); feat_apply_rec_limit();
     if (cfg.touch) p_touch_enable(1);
     if (cfg.cinelike) feat_apply_native();
