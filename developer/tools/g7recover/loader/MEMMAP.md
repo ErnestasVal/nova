@@ -94,5 +94,9 @@ How to tell (read-only):
 - **Alias test (read-only, 3 blocks):** read `0x710000` and `0xe10000` and compare; read a program address
   above `0x4c0000` (e.g. `0x6d0000`) and compare with the image. Identical `0x710000`/`0xe10000` together
   with a program mismatch points to (2).
-- Caution: a read at `0x4b0000` stopped the service dispatcher (USB timeout; recover with a battery pull).
-  Avoid that block.
+- **Read hazard:** reads at `0x4b0000` and at `0x0f0000` (program code) each stopped the service dispatcher
+  (USB timeout, needs a battery pull; read-only, no harm done). Every successful read this session was
+  `>= 0x4c0000` (`0x700000..0x820000`, `0x01b6d000`, `0x0355b000`). Keep live reads `>= 0x4c0000`, and run
+  the alias test in this order: `0x710000`, `0x7a2000`, then `0xe10000`, `0xea2000`. The pattern itself (low
+  program area unreadable, everything from `0x4c0000` up readable) is a clue that the service window maps
+  this range differently from the CPU.
