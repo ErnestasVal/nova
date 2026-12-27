@@ -30,6 +30,8 @@ typedef unsigned long long st_u64;
 #define ST_R32(a)  (*(volatile st_u32 *)(a))
 #define ST_RS32(a) (*(volatile st_s32 *)(a))
 
+#ifndef ST_NO_GX80_ADDRS   /* g7_state.h defines this: it supplies its own address-bound accessors (sections 1-5)
+                            * and reuses only the types above and the pure helpers in section 6 */
 /* ---- base addresses ---------------------------------------------------------------------------- */
 #define ST_S    0x01f600c8u   /* settings working copy; S+off <-> U 0x40000+(off-0xe8) for off-0xe8 < 0x358 */
 #define ST_S2   0x01f5d0c8u   /* UI/camera working struct (S2 = S - 0x3000) */
@@ -208,6 +210,7 @@ static inline int st_dial_b_delta(void)  { return ST_RS16(ST_KS + 0x2a); }   /* 
 /* Swallow both dials for this scan (call in the key-scan hook after the original 0x164f82). CERTAIN that
  * the event builder 0x1648fc derives the dial bits from these two fields only. */
 static inline void st_dial_swallow(void) { *(volatile st_s16 *)(ST_KS + 0x26) = 0; *(volatile st_s16 *)(ST_KS + 0x2a) = 0; }
+#endif /* ST_NO_GX80_ADDRS */
 
 /* ================================================================================================
  * 6. String helpers (no libc, no floats, no division)

@@ -34,8 +34,9 @@ Usage (camera in service mode, USB 04da:2370)
   # 3. Diff for the two anchors (no camera needed):
   python3 statefind.py --resolve g7_state_live.bin g7_state_menu.bin
 
-The default windows cover the GX80 UI-state and memmode clusters with headroom; override with --windows
-if --resolve reports no candidate (the G7 may shift the whole region). Everything here is read-only:
+The default windows now cover the G7 anchors that static analysis predicted (src/g7_state.h). --resolve
+prints CONFIRMED/MISMATCH for each before the generic diff. GX80_WINDOWS holds the original GX80 clusters,
+for reference. Everything here is read-only:
 RAM is lost at power-off, so this cannot modify or brick the camera.
 """
 import argparse
@@ -51,10 +52,25 @@ import ramdump  # noqa: E402  (reuses SERVICE, BLOCK, _read_block, _add_project_
 #   0x01d60000..0x01d90000  UI/status (st_ui_app 0x01d6dbd4, st_cam_mode 0x01d78cd0, card 0x01d786xx)
 #   0x01f50000..0x01fd0000  settings working copy (ST_S 0x01f600c8, ST_S2 0x01f5d0c8, key-scan)
 #   0x03c50000..0x03c70000  memmode (0x03c5b1f4) + palette/language (0x03c64e70)
-DEFAULT_WINDOWS = [
+GX80_WINDOWS = [
     (0x01D60000, 0x00030000),
     (0x01F50000, 0x00080000),
     (0x03C50000, 0x00020000),
+]
+# The first G7 run over GX80_WINDOWS found nothing usable: the 0x01f5/0x03c5 windows read back all zero, and
+# the two 0x01d6 "hits" were records in a log. Static analysis (src/g7_state.h header) then placed the G7
+# anchors elsewhere. These windows cover them with 4 KiB of context each:
+DEFAULT_WINDOWS = [
+    (0x01B6D000, 0x00001000),   # UI-app record 0x01b6d8e8 (st_ui_app +4 = 0x01b6d8ec), st_ui_screen 0x01b6d8bc
+    (0x0355B000, 0x00001000),   # memmode 0x0355b18c
+]
+# G7 anchors predicted by static analysis: (name, address, width, expected live-view value)
+# (the last field says whether the value must also change in the menu: the menu may be drawn over live view
+#  without leaving the live-view memory mode, so memmode only has to show 0x1a on the live-view screen)
+G7_EXPECTED = [
+    ("st_ui_app", 0x01B6D8EC, 4, 0x1, True),
+    ("st_ui_screen", 0x01B6D8BC, 2, 0x1001, True),
+    ("memmode", 0x0355B18C, 4, 0x1A, False),
 ]
 
 
@@ -143,6 +159,23 @@ def resolve(live: Path, menu: Path, want_app=1, want_mode=0x18) -> int:
                     hits.append((start + o, lv, mv))
         return hits
 
+    def val(W, addr, width):
+        for start, d in W.items():
+            if start <= addr and addr + width <= start + len(d):
+                return int.from_bytes(d[addr - start:addr - start + width], "little")
+        return None
+
+    print("static-analysis anchors (src/g7_state.h):")
+    for name, addr, width, want, must_change in G7_EXPECTED:
+        lv, mv = val(L, addr, width), val(M, addr, width)
+        if lv is None:
+            print(f"  {name:12s} {addr:#010x}  not in these snapshots (re-take with the default --windows)")
+            continue
+        ok = "CONFIRMED" if lv == want and (mv != want or not must_change) else "MISMATCH"
+        rule = f"want live={want:#x}" + (", menu different" if must_change else "")
+        print(f"  {name:12s} {addr:#010x}  live={lv:#x} menu={mv:#x}  {rule}  -> {ok}")
+    print()
+
     app_hits = scan(want_app)
     mode_hits = scan(want_mode)
     print(f"st_ui_app  candidates (==0x{want_app:x} in live-view, != in menu): {len(app_hits)}")
@@ -170,7 +203,8 @@ def main() -> int:
     ap.add_argument("--resolve", nargs=2, metavar=("LIVE", "MENU"),
                     help="diff a live-view snapshot against a menu snapshot for the two anchors")
     ap.add_argument("--want-app", type=lambda s: int(s, 0), default=1)
-    ap.add_argument("--want-mode", type=lambda s: int(s, 0), default=0x18)
+    ap.add_argument("--want-mode", type=lambda s: int(s, 0), default=0x1A,
+                    help="memmode live-view value (G7 0x1a per memmode_get 0x2ab9c2; GX80 was 0x18)")
     a = ap.parse_args()
 
     if a.snapshot:

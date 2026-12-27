@@ -78,3 +78,29 @@ a flashable image. Still outstanding, independent of this:
 So: static analysis has taken the port as far as it cleanly goes. The next *de-risking* step that is
 safe and not hardware-gated is the fw.c address relocation (1); the next step that **is** hardware-gated
 but safe (read-only) is resolving the 2 state anchors with `statefind.py`.
+
+## Resolved (2026-12-27): static analysis, not RAM diffing
+
+The first `statefind.py` run (GX80 windows) gave nothing usable. The `0x01f5…` and `0x03c5…` windows read
+back **all zero in both states**, and the two `0x01d6…` "st_ui_app" hits were records in a log
+(`{1, seq, 0x1770, 0, 0x1f9, 0, tick}`), not a variable. The G7 puts this state elsewhere. Static matching
+against GX80 v1.3 (same RAM addresses as v1.2) found it:
+
+| anchor | GX80 | G7 | evidence |
+|---|---|---|---|
+| `st_ui_app` (==1) | `0x01d6dbd4` | **`0x01b6d8ec`** | UI-app record base `0x01d6dbd0`→`0x01b6d8e8`. All 5 record functions match 41/41 (GX80 `0x233f10…0x23437a` → G7 `0x22a14c…0x22a5b2`). Getter G7 `0x22a652` = GX80 `0x23441a` (`ldr r0,=base; ldr r0,[r0,#4]; bx lr`). App clamp `<0xda`→`<0xd5`. |
+| `st_ui_screen` (==0x1001) | `0x01d6dba0` | **`0x01b6d8bc`** | Predicate G7 `0x2a4c2e` has the same bytes as GX80 `0x2b433e`. |
+| memmode | `0x03c5b1f4` ==`0x18` | **`0x0355b18c` ==`0x1a`** | `memmode_get` G7 `0x2ab9c2` (41/41 with GX80 `0x2b7076`) returns **0x1a** on its live-view shortcut, else `b.w 0x8288be` = postboot1 (@`0x820000`) +`0x88be`: `ldr r0,=0x355b1a8; subs #0x20; ldr [r0,#4]`, the same shape as GX80 pb1 `0x92a360`, unique in G7 pb1. Every `memmode_get` caller's constants shift the same way (`0x1b/0x31`→`0x1e/0x36`). |
+| `fw_ready` pb1 gate | `0x964408` | **`0x872690`** | Swap funnel, 40/40, same prologue word `0xb5704a40` (unique). Its RAM block shifts by the same −`0x700000` as memmode. |
+
+Wired in `src/g7_state.h` (included by `fw.c` under `-DNOVA_G7`, with `ST_MEMMODE_ADDR/LIVE` and
+`ST_PB1_FUNNEL`). `feat.c`'s card-write gate uses the G7 `st_ui_app` too. GX80 release builds (full +
+LUT_ONLY) are byte-identical before and after.
+
+**Camera confirmation (read-only, ~1 min):** `statefind.py` now defaults to the G7 windows and checks these
+predictions directly. Take the live-view and menu snapshots as before, then `--resolve`. It prints
+CONFIRMED/MISMATCH per anchor.
+
+**Still GX80-only in the LUT_ONLY tree:** `hud.c`/`disp.c` hardcode `UI_APP`/`UI_SCREEN`/`SWAP_SITE` along
+with their M1 display addresses (OSD planes, register shadow, screen table). They are ported with M1, not
+here.

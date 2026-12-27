@@ -1200,7 +1200,11 @@ static int cfg_write_safe_now(int open)                                 /* the c
      * (e.g. "Remove 29:59 limit" off again after the restart). Now also written while the menu is open once no key
      * has been pressed for 4 s, and at once when the menu closes. */
     if (open) return 0;                          /* b26: no card writes while a NOVA menu is open (menus froze on the camera, b25); saved at once when it closes */
+#ifdef NOVA_G7
+    if (s9_native_active() || p_recording() || p_peek32(0x01b6d8ec) != 1) return 0;   /* G7 st_ui_app (src/g7_state.h) */
+#else
     if (s9_native_active() || p_recording() || p_peek32(0x01d6dbd4) != 1) return 0;
+#endif
     if (as_key_t && p_ticks() - as_key_t < 4000) return 0;
     return 1;
 }

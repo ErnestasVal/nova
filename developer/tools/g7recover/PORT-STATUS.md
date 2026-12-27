@@ -24,36 +24,46 @@ Every firmware address `fw.c` hardcodes, classified DONE / ANCHOR / TODO / CONST
 
 | Milestone | Does | Needs | Status |
 |---|---|---|---|
-| **M0 headless apply** (fixed LUT, no UI) | applies LUT every frame | hook ✓ + cache ✓ + **2 RAM anchors** | **one anchor-pair away** |
-| **M1 HUD readout** (show LUT name) | OSD overlay | display ownership | 4 TODO (hardest): OSD buf `0x3dc3058`, present funnel `0x964408`/`0x966d08`, redraw `0x002bd114` |
+| **M0 headless apply** (fixed LUT, no UI) | applies LUT every frame | hook ✓ + cache ✓ + 2 RAM anchors ✓ + pb1 gate ✓ | **addresses complete** (anchors: camera-confirm pending) |
+| **M1 HUD readout** (show LUT name) | OSD overlay | display ownership | 3 TODO (hardest): OSD buf `0x3dc3058`, present `0x966d08`, redraw `0x002bd114` (swap funnel `0x964408`→G7 `0x872690` found) |
 | **M2 Fn selector** (button cycles LUTs) | key input | key hook | 2 TODO: `0x164f82` KEY_SCAN, `0x1651da` KEY_SITE |
 
 Pool/fs/TCB addresses are off the LUT path → stubbed in `NOVA_LUT_ONLY`.
 
-## The 2 M0 anchors (current blocker)
-RAM **variables** (not code → not signature-matchable; `match_gx80.py` can't find them):
-- `st_ui_app` = `*(u32*)0x01d6dbd4` → ==1 on shooting screen (GX80 v1.2)
-- memmode = `*(u32*)0x03c5b1f4` → ==0x18 in live-view (GX80 v1.2)
+## M0 anchors: RESOLVED statically (2026-12-27)
+The first snapshot pair (GX80 windows) found nothing usable: those G7 windows read back all zero, and the
+`0x01d6…` hits were records in a log. Static matching against GX80 v1.3 found the G7 addresses (evidence in
+`port/STATE-PORT.md` "Resolved"):
 
-LUT-only stubs: `st_recording`→0, `st_card_present`→1, `st_rtc_get`→no-op; exposure HUD row is dead
-(`ui.c` calls `p_state_text` only with `what=5`). Full reasoning: `port/STATE-PORT.md`.
+| | GX80 | G7 |
+|---|---|---|
+| `st_ui_app` ==1 | `0x01d6dbd4` | **`0x01b6d8ec`** |
+| `st_ui_screen` ==0x1001 | `0x01d6dba0` | **`0x01b6d8bc`** |
+| memmode live-view | `0x03c5b1f4` ==0x18 | **`0x0355b18c` ==0x1a** (value differs!) |
+| `fw_ready` pb1 funnel | `0x964408` | **`0x872690`** |
 
-## NEXT STEP — resolve M0 (camera, read-only, can't brick)
-Camera in service mode (combo DISPLAY+AF/AE LOCK+RIGHT at power-on; USB `04da:2370`):
+Wired: `developer/src/g7_state.h`, included by `fw.c` under `-DNOVA_G7` (`ST_MEMMODE_ADDR/LIVE`,
+`ST_PB1_FUNNEL`). `feat.c`'s card-write gate is switched too. `gx80_state.h` sections 1–5 are behind
+`ST_NO_GX80_ADDRS`. GX80 release builds (full + LUT_ONLY) are byte-identical; `fw.c`/`feat.c` compile clean
+with `-DNOVA_G7`. LUT-only stubs: `st_recording`→0, `st_card_present`→1, `st_rtc_get`→zero, exposure→0,
+touch→an empty record.
+
+## NEXT STEP — confirm on camera (read-only, can't brick), then the G7 SDK wiring
+Service mode (DISPLAY+AF/AE LOCK+RIGHT at power-on; USB `04da:2370`). `statefind.py` now defaults to the G7
+windows and checks the predictions:
 ```
 cd developer/tools/g7recover
-python3 statefind.py --snapshot liveview --out g7_state_live.bin   # on live-view shooting screen
-python3 statefind.py --snapshot menu     --out g7_state_menu.bin   # in the main menu/playback
-python3 statefind.py --resolve g7_state_live.bin g7_state_menu.bin
+python3 statefind.py --snapshot liveview --out g7_state_live2.bin   # live-view shooting screen
+python3 statefind.py --snapshot menu     --out g7_state_menu2.bin   # main menu
+python3 statefind.py --resolve g7_state_live2.bin g7_state_menu2.bin
 ```
-Reports u32 addresses that are `1`/`0x18` in live-view and differ in menu. If none, widen `--windows`
-(G7 may shift the region). Then write `g7_state.h` with the 2 anchors → M0 buildable.
-
-Alternative (no hardware): grind M1 display-ownership addresses — hardest, structure pointers that
-resist matching.
+Expect three CONFIRMED lines. After that, the build: `-DNOVA_G7` has no `build.sh` switch yet, because
+`fw.c` includes `gx80.h` by name and the rest of fw.c's addresses still need porting (see below). A G7
+image built today would still carry GX80 hook addresses and **must not be flashed**.
 
 ## Still outstanding beyond M0
-- `fw.c` M1/M2 addresses (above)
+- `fw.c` M1/M2 addresses (above); `hud.c`/`disp.c` still hardcode GX80 `UI_APP`/`UI_SCREEN`/`SWAP_SITE` (port with M1)
+- G7 build switch: SDK as a drop-in for `gx80.h` + fw.c hook site `0xe6842`→`0xf0812`, getter `0xf7024`→`0xfd610`
 - `load_addr` unresolved — only program tail `0x7a2ef4..0x820000` (~500 KiB) confirmed safe
   (`loader/MEMMAP.md`). `LUT_ONLY=1` build = 291 KiB file (fits); ~536 KiB incl. BSS (~36 KiB over,
   from the 138 KiB `band` buffer — needs shrink). See `SLIM-BUILD.md`.
@@ -62,7 +72,7 @@ resist matching.
 ## Key files
 - toolkit: `developer/tools/g7recover/` — `statefind.py`, `ramdump.py`, `match_gx80.py`, `write_probe.py`, `keyfind.py`, `fwdecrypt.py`
 - port docs: `port/FW-ADDR-MAP.md`, `port/STATE-PORT.md`, `port/LUT-ENGINE.md`, `port/g7_symbols.tsv`, `port/g7dis.py`
-- build: `developer/sdk/g7.h`, `g7_fwid.h`; `developer/build.sh` (`LUT_ONLY=1` branch); `src/fw.c` includes `gx80_state.h` (line 6 — add `#ifdef NOVA_G7 → g7_state.h` when the anchors land)
+- build: `developer/sdk/g7.h`, `g7_fwid.h`; `developer/build.sh` (`LUT_ONLY=1` branch); `src/fw.c` picks `g7_state.h` / `gx80_state.h` by `NOVA_G7`
 - loader/memory: `loader/MEMMAP.md`, `SLIM-BUILD.md`, `GATE3-SCOPE.md`
 
 All work committed on `g7-port`.

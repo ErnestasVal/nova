@@ -3,7 +3,18 @@
 #include "gx80.h"
 #include "menu.h"
 #include "feat.h"
+#ifdef NOVA_G7
+#include "g7_state.h"                               /* G7 port: G7 RAM anchors (ui app / screen / memmode) */
+#else
 #include "gx80_state.h"
+#endif
+#ifndef ST_MEMMODE_ADDR                             /* firmware memory-mode variable and its live-view value */
+#define ST_MEMMODE_ADDR 0x03c5b1f4                  /* GX80: postboot1 getter 0x92a360 reads it            */
+#define ST_MEMMODE_LIVE 0x18
+#endif
+#ifndef ST_PB1_FUNNEL                               /* postboot1 swap funnel (readiness: postboot1 resident)   */
+#define ST_PB1_FUNNEL 0x964408
+#endif
 #include "native.h"
 #include "theme2.h"
 #include "hud.h"
@@ -284,7 +295,7 @@ int p_ip_hook(int on)
     return ip_hooked;
 }
 u32 p_ip_calls(void) { return nova_ip_calls; }
-int p_arena_free(void) { return p_peek32(0x03c5b1f4) == 0x18 && !st_recording(); }      /* current memory mode (what memmode_get 0x2b6fca returns) == live view in recording mode */
+int p_arena_free(void) { return p_peek32(ST_MEMMODE_ADDR) == ST_MEMMODE_LIVE && !st_recording(); }      /* current memory mode (what memmode_get 0x2b6fca returns) == live view in recording mode */
 /* ---- native UI integration (native.c): calls in the UI task, Cinelike in the camera's own menu, an Fn button for NOVA ---- */
 int p_ui_call(u32 fn, u32 a0, u32 a1, u32 a2, u32 a3) { if (ui_hook_enable() < 0) return -1; return ui_call(fn, a0, a1, a2, a3); }
 static void sleep_ms(u32 ms) { S.heartbeat = 0; disp_alive(); dly_tsk(ms ? ms : 1); }   /* also declared above p_block_flip */
@@ -437,8 +448,8 @@ static int boot_marker(void)               /* 1 = the previous start did not rea
 static void boot_mark(const char *w) { int n = 0; while (w[n]) n++; p_file_write(RUN_PATH, w, (u32)n); }
 static int fw_ready(void)
 {
-    if (st_ui_app() != 1 || p_peek32(0x03c5b1f4) != 0x18) return 0;
-    u32 sw = p_peek32(0x964408);           /* postboot1 present: the funnel's original bytes, or our b.w after a warm restart */
+    if (st_ui_app() != 1 || p_peek32(ST_MEMMODE_ADDR) != ST_MEMMODE_LIVE) return 0;
+    u32 sw = p_peek32(ST_PB1_FUNNEL);      /* postboot1 present: the funnel's original bytes, or our b.w after a warm restart */
     return sw == 0xb5704a40u || (sw & 0xd000f800u) == 0x9000f000u;   /* b18: B.W (T4) identity bits only: J1/J2 (hw2 bits 13/11) are
                                                                                  offset bits, a backward b.w (S=1, J1=J2=1) reads 0xb8xx */
 }
