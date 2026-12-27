@@ -23,6 +23,8 @@ developer/tools/port13/cache/
 /dumps/
 /firmware/
 /G7___V22.bin
+/GX80_V1*.bin
+/GX80_V1*.exe
 /candidates/
 /keys/
 /tmp/

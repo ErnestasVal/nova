@@ -13,12 +13,12 @@ fs_write	0x2b05c0	thumb	0x3178c6	CONFIRMED(ghidra)	caller 0x3ac300 fills buffer 
 fs_close	0x2b03ee	thumb	0x31787a	CONFIRMED(ghidra)	1 handle arg, clears descriptor-table slots (release); 22 callers; was auto-mislabelled fs_open
 fs_seek	0x2b06ec	thumb	0x317902	CONFIRMED(ghidra)	(handle,offset,whence,mode); negates offset when whence==1 (SEEK_CUR), FAT seek 0x1371ae
 os_sleep_ms	0x2e244	thumb	0x2e53c	CONFIRMED(ghidra)	=dly_tsk; current task->wait, timeout=ms+1; 85 callers
-acre_tsk	?	thumb	0x2cc70	TODO	NOT in IPC acre cluster (0x2c8e0 acre_sem/0x2c978 acre_mpf); task-mgmt module; find via boot task-table or TCB stack+entry setup
+acre_tsk	0x2c978	thumb	0x2cc70	CONFIRMED(bytesig)	GX80 acre_tsk prologue byte-matches G7 0x2c978 (unique); T_CTSK validation (task!=0,stksz>=200,pri 1..0x1ff); creator FUN_0002d600; cre_tsk=0x2d6e8
 dly_tsk	0x2e244	thumb	0x2e53c	CONFIRMED(ghidra)	same as os_sleep_ms
 sys_ticks	0x32348	thumb	0x325e8	CONFIRMED(ghidra)	reads global tick counter under lock, no args; 0x32260 is the tick ISR
 get_pri	0x2e388	thumb	0x2e680	CONFIRMED(ghidra)	(tskid,*pri) reads TCB+0x2c; tskid 0=self
 chg_pri	0x2cb20	thumb	0x2ce18	CONFIRMED(ghidra)	(tskid,pri 1..0x200) re-sorts ready queue by priority
-indicator_set	?	thumb	0x243c2e	TODO	device/driver layer ~0x243xxx (GPIO/LED reg write), not kernel; separate hunt
+indicator_set	0x23ca96	thumb	0x243c2e	CONFIRMED(bytesig)	GX80 indicator_set byte-matches G7 0x23ca96 (unique); validates id<3/state<6, writes LED hw reg 0x440
 #
 # NEXT STEP (fs + kernel group): hand-rolled scanners (literal-word, movw/movt, adr, BL-cluster) did NOT
 # anchor fs_open. Reason (learned Dec 27): this firmware loads addresses via ldr-literal-POOLS holding

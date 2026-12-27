@@ -63,12 +63,17 @@ FW(int, chg_pri,     0x2cb20, int tskid, int pri);   /* sets priority (1..0x200)
  *   clr_flg 0x2cca8   cre_sem 0x2d552   acre_sem 0x2c8e0  cre_mtx 0x2cd6e   cre_mpf 0x2d6e8
  *   internal: ctx-sense 0x3197c  loc 0x31a2c / unl 0x31ac0  current-TCB 0x30926 / 0x3094e(by id) */
 
-/* T_CTSK for acre_tsk (uITRON layout; verify field order on the G7 when acre_tsk is found). */
+/* T_CTSK (uITRON): pk[0]=attr pk[1]=exinf pk[2]=task pk[3]=itskpri pk[4]=stksz pk[5]=stk. Confirmed by
+ * acre_tsk's validation (task!=0, stksz>=200, itskpri 1..0x1ff). */
 typedef struct { u32 tskatr; u32 exinf; void (*task)(u32); u32 itskpri; u32 stksz; void *stk; } T_CTSK;
 
-/* ---- STILL TODO ----
- *   acre_tsk  -- NOT in the IPC auto-create cluster (0x2c8xx-0x2c9xx is acre_sem/acre_mpf...); it's in the
- *                task-management module. Find via the boot code that creates system tasks from a T_CTSK
- *                table, or the creator that writes an initial stack + entry PC into a new TCB.
- *   indicator_set (gx80 0x243c2e) -- device/driver layer near ~0x243xxx, a GPIO/LED register write; not kernel.
- *   fwid words (4 version-detect sites) and the SD-boot loader. */
+/* task create -- CONFIRMED: GX80 acre_tsk (0x2cc70) prologue byte-matches G7 0x2c978 (unique), and its
+ * packet validation is T_CTSK; allocates an auto id, calls the task creator FUN_0002d600, returns id>0
+ * or a negative uITRON error. cre_tsk (explicit id) is 0x2d6e8. */
+FW(int, acre_tsk, 0x2c978, const T_CTSK *pk);
+
+/* boot indicator / lamp -- CONFIRMED: GX80 indicator_set (0x243c2e) byte-matches G7 0x23ca96 (unique);
+ * validates id<3 / state<6 and writes the LED hardware register 0x440. GX80 ABI is (r0=id, r1=state). */
+FW(int, indicator_set, 0x23ca96, int id, int state);
+
+/* ---- STILL TODO ---- fwid words (4 version-detect BL sites) and the SD-boot loader (sources not public). */
