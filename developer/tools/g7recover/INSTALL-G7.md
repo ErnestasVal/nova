@@ -73,17 +73,25 @@ confirmation, else stops `EXIT_REFUSED`. It is a **no-op on the GX80**, so the a
 it is unchanged. The facts strip shows "not readable" instead of "not full" for such a body. (Tested:
 `test_g7_target.TestG7BatteryConfirm`.)
 
-### Still remaining before merge into `data/targets.json`
-- `identity` / `settings` / `areas` / `calibration_ram` — G7 equivalents, mostly `<0x4c0000`. The model already comes
-  from the USB string and the G7 decide path doesn't read them, so these are only needed if a later step wants them
-  (e.g. the calibration backup); the flow sources or skips them.
-- `recipe_patches` loader-json `path`: the G7 one is under `developer/…`; confirm the installer's path base, or copy
-  `loader_g7.json` into `installer/project/loader/` as the GX80 loader JSON is.
-- Review, then merge the draft profile into `data/targets.json` (dropping the `_status` / `_g7_notes` / `_TBD`
-  annotations; keep `usb_product`, `read_mode`, `content_key`, `model_code`, `blocks.*.usb_readable`).
+### Loader path + merge into `data/targets.json` ✅ DONE
+- `loader_g7.json` copied to `installer/project/loader/loader_g7.json` (the installer's bundled tree; `repo_root` is
+  `installer/project`), and the `loader6` recipe path set to `loader/loader_g7.json` — same convention as the GX80.
+- The clean G7 profile (`id: g7-v2.2`, `version_word 0x0220`) is **merged into `installer/data/targets.json`**
+  (annotations dropped; `usb_product` / `read_mode` / `content_key` / `model_code` / `blocks.*.usb_readable` kept).
+  `Targets.validate()` passes; `test_core` now expects the three profiles.
+- **End-to-end verified:** `python -m gx80inst package --rebuild --all --firmware g7-v2.2 --official G7___V22.bin`
+  → **Self-test PASSED, every rebuild bit-identical** to the A1 SHA-256. So the installer's own builder (profile
+  key/model, the loader recipe, header bump, project signing) reproduces the exact packages — the whole pipeline is
+  self-consistent.
+
+### Optional, not blocking
+- `identity` / `settings` / `areas` / `calibration_ram` G7 addresses are left out: the G7 decide/collect paths don't
+  read them (model comes from the USB string). Add them only if a later step wants them (e.g. the calibration backup).
 
 ## Where this leaves the flash path
-Packages built & verified (A1); the readable identity anchor has its hashes (A2); the installer builds G7 packages and
-classifies a G7 over USB without ever issuing a hanging read (items 1–2); the card filename (`G7___V22.bin`) and the
-battery-confirm screen are in. What's left is cosmetic data (optional low-region addresses), one path check, and the
-reviewed merge into `data/targets.json` — then Step 1 of `HW-TEST-PLAN.md` is runnable.
+The installer now **recognises, classifies, and builds for the DMC-G7 end-to-end, offline, with no camera read below
+`0x4c0000`** — packages (A1), readable identity anchor (A2), per-body key/model (item 1), USB-constrained state
+detection (item 2), card filename, battery-confirm screen, and the reviewed merge into `data/targets.json`, with the
+installer's own rebuild self-test confirming the packages bit-identical. The next step is **Step 1 of
+`HW-TEST-PLAN.md`** — the loader install (the brick-risk step; the owner's physical go-ahead; recoverable via the
+confirmed stock reflash).

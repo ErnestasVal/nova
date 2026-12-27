@@ -12,15 +12,13 @@ from gx80inst.flow import Flow
 from gx80inst.targets import CameraFacts, Decision, Targets, decide
 
 ROOT = Path(__file__).resolve().parents[2]
-DRAFT = ROOT / "developer/tools/g7recover/g7_target_draft.json"
 KEY_BLOCK = 0x622800
 
 
 def g7_targets() -> Targets:
-    data = json.loads((ROOT / "installer/data/targets.json").read_text())
-    data["firmware"] = list(data["firmware"]) + [json.loads(DRAFT.read_text())]
-    t = Targets(data, "merged-with-g7-draft")
-    t.validate()                                  # the drafted G7 entry must be a valid, mergeable profile
+    # the G7 profile is now merged into the production targets; load it as the installer does
+    t = Targets(json.loads((ROOT / "installer/data/targets.json").read_text()), "production")
+    t.validate()
     return t
 
 
@@ -43,9 +41,10 @@ class RecordingCam:
 
 
 class TestG7ReadPath(unittest.TestCase):
-    def test_draft_is_a_valid_mergeable_profile_and_gx80_untouched(self):
-        t = g7_targets()
+    def test_g7_entry_present_and_valid_gx80_untouched(self):
+        t = g7_targets()                               # production targets.json (G7 merged) loads + validates
         self.assertIsNotNone(g7_profile(t))
+        self.assertEqual(g7_profile(t)["id"], "g7-v2.2")
         # the GX80 profiles are not matched by product, so their flow is unchanged
         self.assertIsNone(t.profile_by_usb_product("simulated"))
         self.assertIsNone(t.profile_by_usb_product("DMC-GX80"))
