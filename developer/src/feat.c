@@ -4,6 +4,11 @@
 #ifdef NOVA_G7
 #include "g7_addr.h"                               /* G7 port: G7 firmware addresses */
 #endif
+#ifdef NOVA_G7
+#define FEAT_CARD_BYTE() 1                                 /* G7: card state byte not mapped; nova_fs_ok() gates access */
+#else
+#define FEAT_CARD_BYTE() p_peek8(0x01d78682u)
+#endif
 #include "hud.h"                                   /* b19: start-up chip only while the HUD composes */
 #include "gfx.h"
 #include "menu.h"
@@ -198,6 +203,9 @@ void feat_grain_changed(void) { grain_session = 1; grain_apply(); }
 static const u8 LIMIT_ORIG[4] = {0xff, 0xf7, 0xf5, 0xff}, LIMIT_OFF[4] = {0x00, 0x20, 0x10, 0xbd};
 void feat_apply_rec_limit(void)
 {
+#ifdef NOVA_G7
+    return;   /* G7: GX80-only firmware patch, compiled out (G7-BUILD-PLAN.md step 3) */
+#endif
     u32 cur = p_peek32(0xbe240);
     if (cfg.rec_limit_off) { if (cur == 0xfff5f7ffu && p_peek16(0xbe23e) == 0xb510) p_code_patch(0xbe240, LIMIT_OFF, 4); else if (cur != 0xbd102000u) { cfg.rec_limit_off = 0; set_status("Limit check not as expected: left alone"); return; } }
     else if (cur == 0xbd102000u) p_code_patch(0xbe240, LIMIT_ORIG, 4);
@@ -244,6 +252,9 @@ static void ql_point(u32 to)
 }
 static int ql_install(void)                                             /* 0 ok, <0 refused (nothing changed) */
 {
+#ifdef NOVA_G7
+    return -1;   /* G7: GX80-only firmware patch, compiled out (G7-BUILD-PLAN.md step 3) */
+#endif
     if (ql_on) return 0;
     for (int i = 0; i < 6; i++) { u32 v = p_peek32(QL_REF_CODE[i]); if (v >= 0x7d0000u && v < 0x920000u) { u32 o = QL_ORIG; p_code_patch(QL_REF_CODE[i], (const u8 *)&o, 4); } }   /* leftovers */
     for (int i = 0; i < 5; i++) { u32 v = p_peek32(QL_REF_DATA[i]); if (v >= 0x7d0000u && v < 0x920000u) p_poke32(QL_REF_DATA[i], QL_ORIG); }
@@ -292,6 +303,9 @@ volatile u32 vq_trace[8]; static u32 vq_job_t;
 static u32 vq_pack(int hi) { u32 v = 0; for (int i = 0; i < 4; i++) v |= (u32)p_peek8(vq_addr(i + 4 * hi)) << (8 * i); return v; }
 int vq_set_job(u32 id, u32 restore, u32 b, u32 c)
 {
+#ifdef NOVA_G7
+    (void)id; (void)restore; (void)b; (void)c; return -1;   /* G7: GX80-only firmware patch, compiled out (G7-BUILD-PLAN.md step 3) */
+#endif
     (void)b; (void)c;
     if (!restore && !vq_orig_ok) { for (int i = 0; i < 8; i++) vq_orig8[i] = p_peek8(vq_addr(i));
         if (vq_is_hidden(vq_orig8[0])) for (int i = 0; i < 8; i++) vq_orig8[i] = (u8)vq_stock_fallback();   /* a hidden id saved before the restart */
@@ -320,6 +334,9 @@ static void vq_trace_tick(u32 now)
 static int qv_on; static void qv_restore_stock(void);
 void feat_vq_boot_check(void)                    /* b27: a hidden id saved by the camera while NOVA's override is off -> a listed one */
 {
+#ifdef NOVA_G7
+    return;   /* G7: GX80-only firmware patch, compiled out (G7-BUILD-PLAN.md step 3) */
+#endif
     if (!qv_on) qv_restore_stock();                                    /* b31: validator patches left by an earlier instance */
     u32 cur = p_peek8(S_BASE + 0x1db);
     if (!cfg.vq && vq_is_hidden(cur) && p_peek8(S_BASE + 0x15c) == 5) { p_ui_call(QL_SET | 1, vq_stock_fallback(), 0, 0, 0); vq_dbg[5]++; }
@@ -347,6 +364,9 @@ static int qv_copy(u32 src, u16 *d)
 }
 static int qv_install(void)
 {
+#ifdef NOVA_G7
+    return -1;   /* G7: GX80-only firmware patch, compiled out (G7-BUILD-PLAN.md step 3) */
+#endif
     if (qv_on) return 0;
     if (p_peek32(QV_CMP) != 0xd03e2802u) { vq_dbg[6] |= 0x100; return -1; }
     if (p_peek32(QV_LIT0) != QV_TAB0 || p_peek32(QV_LIT1) != QV_TAB1) { vq_dbg[6] |= 0x200; return -1; }
@@ -359,6 +379,9 @@ static int qv_install(void)
 }
 static void qv_restore_stock(void)                /* also used at start: leftovers of an earlier NOVA instance */
 {
+#ifdef NOVA_G7
+    return;   /* G7: GX80-only firmware patch, compiled out (G7-BUILD-PLAN.md step 3) */
+#endif
     u32 a = QV_TAB0, b = QV_TAB1, w = 0xd03e2802u, v;
     if (p_peek32(QV_CMP) == 0xbf002802u) p_code_patch(QV_CMP, (const u8 *)&w, 4);
     v = p_peek32(QV_LIT0); if (v != QV_TAB0 && v >= 0x7d0000u && v < 0x920000u) p_code_patch(QV_LIT0, (const u8 *)&a, 4);
@@ -367,6 +390,9 @@ static void qv_restore_stock(void)                /* also used at start: leftove
 static void qv_remove(void) { if (!qv_on) return; qv_restore_stock(); qv_on = 0; vq_dbg[6] &= ~1; }
 static void ql_remove(void)
 {
+#ifdef NOVA_G7
+    return;   /* G7: GX80-only firmware patch, compiled out (G7-BUILD-PLAN.md step 3) */
+#endif
     if (!ql_on) return;
     for (int i = 0; i < 6; i++) if (p_peek32(QL_REF_CODE[i]) == (u32)ql_list) { u32 o = QL_ORIG; p_code_patch(QL_REF_CODE[i], (const u8 *)&o, 4); }
     for (int i = 0; i < 5; i++) if (p_peek32(QL_REF_DATA[i]) == (u32)ql_list) p_poke32(QL_REF_DATA[i], QL_ORIG);
@@ -408,6 +434,9 @@ static void gate_apply(void)
  * (the full-width modes re-point the same readout row id 0x0d) and with the hidden-quality override (both select qids). */
 static void c24_apply(void)
 {
+#ifdef NOVA_G7
+    return;   /* G7: GX80-only firmware patch, compiled out (G7-BUILD-PLAN.md step 3) */
+#endif
     static const char *const OK[] = {"4K 24p off: camera quality back to 4K 23.98p", "4K 24.00p set: re-enter movie mode", "4K 23.98p full width set: re-enter movie mode", "4K 24.00p full width set: re-enter movie mode"};
     int cur = c24_state_get(); if (cur == cfg.c24) return;
     if (cfg.c24) {
@@ -438,6 +467,9 @@ static u32 stock32(u32 a) { return p_peek32(a - DATA_RAM + DATA_INIT); }
 int br_restore_count, br_check_runs;
 static int br_stock_restore(void)            /* every location the bitrate code can write, compared with stock; repairs */
 {
+#ifdef NOVA_G7
+    return 0;   /* G7: GX80-only firmware patch, compiled out (G7-BUILD-PLAN.md step 3) */
+#endif
     u32 (*const mode_entry)(u32) = (u32 (*)(u32))(0x341302u | 1), (*const mode_rc)(u32) = (u32 (*)(u32))(0x33c83au | 1),
         (*const mode_r12)(u32) = (u32 (*)(u32))(0x33dca8u | 1);
     int n = 0; br_check_runs++;
@@ -453,6 +485,9 @@ static int br_stock_restore(void)            /* every location the bitrate code 
 }
 static void br_apply(void)
 {
+#ifdef NOVA_G7
+    return;   /* G7: GX80-only firmware patch, compiled out (G7-BUILD-PLAN.md step 3) */
+#endif
     if (!br_experimental) cfg.br4k = 0;
     if (cfg.br4k == 0) { if (!p_recording()) br_dbg[0] = -br_stock_restore(); return; }
     u32 (*const mode_entry)(u32) = (u32 (*)(u32))(0x341302u | 1), (*const mode_rc)(u32) = (u32 (*)(u32))(0x33c83au | 1),
@@ -549,6 +584,9 @@ int feat_webcam_running(void) { return ucam_state() != UCAM_ST_OFF; }
 /* ---------- audio: automatic level control (applies at record start) ---------- */
 void feat_apply_assist(void)
 {
+#ifdef NOVA_G7
+    return;   /* G7: GX80-only firmware patch, compiled out (G7-BUILD-PLAN.md step 3) */
+#endif
     u8 alc = p_peek8(0x1d6fd78 + 0x1c); if (alc <= 1) p_poke8(0x1d6fd78 + 0x1c, cfg.alc_off ? 0 : 1);
     set_status(cfg.alc_off ? "Auto level control off" : "Auto level control on");
 }
@@ -950,6 +988,9 @@ void feat_apply_camui(void)
 /* ---------- native integration ---------- */
 void feat_apply_native(void)
 {
+#ifdef NOVA_G7
+    return;   /* G7: GX80-only firmware patch, compiled out (G7-BUILD-PLAN.md step 3) */
+#endif
     int r = p_cinelike(cfg.cinelike);
     if (cfg.cinelike && r < 0) { static char m[64] = "Could not add Cinelike to the camera menu (code -0)"; m[49] = (char)('0' + (-r) % 10); cfg.cinelike = 0; set_status(m); }   /* b20: code shown (native.c cinelike_enable) */
     else { int nm = pstyle_names_enable(cfg.cinelike);                 /* the firmware's own "Cinelike D" / "Cinelike V" strings and icons */
@@ -983,6 +1024,9 @@ static int led_on, led_prev = -1, led_phase; static u32 led_t0, led_until;
 volatile u32 led_log[4];                                   /* calls, last state, restores, (emu) */
 static void led_set(int on)
 {
+#ifdef NOVA_G7
+    (void)on; return;   /* G7: GX80-only firmware patch, compiled out (G7-BUILD-PLAN.md step 3) */
+#endif
     /* b18: the TOP status lamp is indicator id 1 (verified on the camera, 21 Nov 2026); id 0 gives no visible light while
      * id 1 has priority, id 2 is not driven (front lamp candidate). 0x243bd0 state array 0x1d7ce21: [0..3] lamp states,
      * [4] saved id-0 state, [5] id-1 override flag; id 1 non-zero saves and clears id 0, id 1 = 0 restores it. */
@@ -1382,7 +1426,7 @@ void feat_tick(u32 now, int open)
         if (og_is24() && !p_recording() && p_peek8(S_BASE + 0x1db) != 0x28) { og_set(0); cfg.open_gate = 0; set_status("Open gate off: Rec Quality was changed"); menu_toast(feat_status(), 2500); }
         { extern volatile u32 nova_card_events; extern int nova_fs_ok(void); static u32 ce_seen;   /* b20 (D.24): card back in: rescan its LUTs */
           extern void pages_luts_changed(void); static int was_open;
-          if (nova_card_events != ce_seen && !open && nova_fs_ok() && p_peek8(0x01d78682u)) { u32 t0 = p_ticks(); ce_seen = nova_card_events; luts_rescan_card(); pages_luts_changed(); step_max(4, t0); }
+          if (nova_card_events != ce_seen && !open && nova_fs_ok() && FEAT_CARD_BYTE()) { u32 t0 = p_ticks(); ce_seen = nova_card_events; luts_rescan_card(); pages_luts_changed(); step_max(4, t0); }
           /* b26: no rescan when the menu opens any more (16 opens + a directory listing on the menu's task); the card part is
            * rescanned when the card comes back (menu closed) */
           was_open = open; }

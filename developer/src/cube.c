@@ -227,10 +227,20 @@ int fs_get_volume(int drive, void **vol);
 int fs_find(void *vol, fs_find_spec *spec, int *h, void *array, int *found, u32 scan_limit, int *h2);
 int fs_find_close(int h, int h2);
 #else
-static int (* const fs_get_volume)(int, void **) = (int (*)(int, void **))(0x2baf3au | 1);
+#ifdef NOVA_G7                     /* G7 port: the same three file-system functions (g7_addr.h) */
+#include "g7_addr.h"
+#define CUBE_FS_GET_VOLUME G7_FS_GET_VOLUME
+#define CUBE_FS_FIND_FIRST G7_FS_FIND_FIRST
+#define CUBE_FS_FIND_CLOSE G7_FS_FIND_CLOSE
+#else
+#define CUBE_FS_GET_VOLUME 0x2baf3au
+#define CUBE_FS_FIND_FIRST 0x2baaeau
+#define CUBE_FS_FIND_CLOSE 0x2bac64u
+#endif
+static int (* const fs_get_volume)(int, void **) = (int (*)(int, void **))(CUBE_FS_GET_VOLUME | 1);
 static int (* const fs_find)(void *, fs_find_spec *, int *, void *, int *, u32, int *) =
-    (int (*)(void *, fs_find_spec *, int *, void *, int *, u32, int *))(0x2baaeau | 1);
-static int (* const fs_find_close)(int, int) = (int (*)(int, int))(0x2bac64u | 1);
+    (int (*)(void *, fs_find_spec *, int *, void *, int *, u32, int *))(CUBE_FS_FIND_FIRST | 1);
+static int (* const fs_find_close)(int, int) = (int (*)(int, int))(CUBE_FS_FIND_CLOSE | 1);
 #endif
 
 /* b23 (D.24): on the camera (exFAT card written by Linux, \LUTS\SUPERIA.CUB / TEALORNG.CUB / V709.CUB, all 8.3 upper
