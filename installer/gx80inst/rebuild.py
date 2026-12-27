@@ -18,6 +18,9 @@ from . import aes5
 
 KEY = bytes.fromhex("83fb5ef0c369cfa8961284c73fc82090")   # AES-5 content key (research doc 01 / GX80_MOD_STATUS KR)
 MODEL = b"MC262"
+# Other bodies share the same container + five-round AES-128-CBC scheme with a different per-model content key and
+# model code; a firmware profile can carry its own (targets.json content_key / model_code). The GX80 defaults above
+# keep every existing call byte-identical. G7 (DMC-G7 fw 2.2): key 2d4d53908b679072590d59c3b758c680, model "G7".
 
 
 def records(data: bytes, expected_model: bytes = MODEL) -> list:
@@ -61,22 +64,24 @@ def records(data: bytes, expected_model: bytes = MODEL) -> list:
 _PLAIN_CACHE: dict = {}
 
 
-def _decrypt_cached(raw: bytes, iv_hex: str) -> bytes:
-    key = hashlib.sha256(raw).digest()
-    plain = _PLAIN_CACHE.get(key)
+def _decrypt_cached(raw: bytes, iv_hex: str, key: bytes = KEY) -> bytes:
+    ck = (hashlib.sha256(raw).digest(), key)          # key is part of the cache key: the same ciphertext decrypts
+    plain = _PLAIN_CACHE.get(ck)                        # differently under a different content key (GX80 vs G7)
     if plain is None:
-        plain = aes5.cbc(raw, KEY, bytes.fromhex(iv_hex), encrypt=False)
-        _PLAIN_CACHE[key] = plain
+        plain = aes5.cbc(raw, key, bytes.fromhex(iv_hex), encrypt=False)
+        _PLAIN_CACHE[ck] = plain
     return plain
 
 
-def rebuild(firmware: bytes, patches: dict, progress=None) -> bytes:
+def rebuild(firmware: bytes, patches: dict, progress=None, key: bytes = KEY, model: bytes = MODEL) -> bytes:
     """Return the rebuilt (unsigned) package bytes. `patches` maps component name -> list of (offset, bytes).
 
     Mirrors gx80_rebuild.py: decrypt flags==3 components, apply patches to the plaintext, store the new plaintext
     SHA-256 in the directory (record+0x1C, 32 bytes), re-encrypt, recompute the outer body CRC32 at 0x40.
+
+    `key` / `model` default to the GX80 content key and model code; pass a body's own (G7, etc.) to rebuild it.
     """
-    entries = records(firmware)
+    entries = records(firmware, model)
     rebuilt = bytearray(firmware)
     for index, entry in enumerate(entries):
         name, size = entry["name"], entry["bytes"]
@@ -88,7 +93,7 @@ def rebuild(firmware: bytes, patches: dict, progress=None) -> bytes:
         raw = firmware[entry["file_offset"]:entry["file_offset"] + size]
         comp_patches = patches[name]
         if entry["flags"] == 3:
-            plain = _decrypt_cached(raw, entry["field16"])
+            plain = _decrypt_cached(raw, entry["field16"], key)
         elif entry["flags"] == 2:
             plain = raw
         else:
@@ -111,9 +116,9 @@ def rebuild(firmware: bytes, patches: dict, progress=None) -> bytes:
             # full re-encrypt (confirmed by the bit-identical self-test).
             b = (first // 16) * 16
             if b == 0:
-                new_raw = raw[:0] + aes5.cbc(new_plain, KEY, bytes.fromhex(entry["field16"]), encrypt=True)
+                new_raw = raw[:0] + aes5.cbc(new_plain, key, bytes.fromhex(entry["field16"]), encrypt=True)
             else:
-                new_raw = raw[:b] + aes5.cbc(new_plain[b:], KEY, raw[b - 16:b], encrypt=True)
+                new_raw = raw[:b] + aes5.cbc(new_plain[b:], key, raw[b - 16:b], encrypt=True)
         else:
             new_raw = new_plain
         if len(new_raw) != size:
