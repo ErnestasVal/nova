@@ -60,3 +60,22 @@ that stubs those modules (the way `-DNOVA_NO_S9` stubs the S9 menu); dropping a 
 
 Fixed in passing: the `S9=0` build was broken (`i18n.c` called `nm_language()` from the dropped
 `natmenu.c`); guarded under `NOVA_NO_S9`.
+
+## `NOVA_LUT_ONLY` implemented and measured (`LUT_ONLY=1 ./build.sh`)
+Added a build flag that keeps the Live-LUT core + renderer + HUD and drops the full menu, camera-menu
+theme, webcam, grain and the G9 tools; `src/lut_only.c` no-op-stubs their 64 exported symbols so the
+slim image links and `--gc-sections` drops the unreferenced feature code.
+
+| build | NOVA.BIN (file) | total incl BSS | vs 500.3 KiB tail |
+|---|---|---|---|
+| full | 621 KiB | ~1030 KiB | over |
+| `S9=0` | 492 KiB | ~964 KiB | file fits |
+| **`LUT_ONLY=1`** | **291 KiB** | **~536 KiB** (BSS 243 KiB) | **file fits; total ~36 KiB over** |
+
+`LUT_ONLY` BSS: `band` **138 KiB** (render band), `nova_stack` 24 KiB, `spr_chip` 20 KiB (HUD), `E`
+15 KiB, `cube_cache` 15 KiB (keep). text: `asset_blob` 134 KiB (fonts) dominates. So the file fits with
+huge headroom; **the only thing keeping file+BSS over the tail is the 138 KiB band buffer.** Rendering in
+narrower bands (e.g. 69 KiB) takes the total to ~467 KiB → **fits**; a smaller font set is a second lever.
+
+NOTE: this build LINKS and MEASURES. A *runnable* slim NOVA needs a real minimal LUT selector (Fn button
++ HUD overlay) in place of `lut_only.c`'s stubs, and the band-buffer shrink.
