@@ -12,7 +12,8 @@ from gx80inst.flow import Flow
 from gx80inst.targets import CameraFacts, Decision, Targets, decide
 
 ROOT = Path(__file__).resolve().parents[2]
-KEY_BLOCK = 0x622800
+KEY_BLOCK = 0x622BC6                               # live verify-pubkey (non-flat .data map; see INSTALL-G7.md)
+KEY_LEN = 64
 
 
 def g7_targets() -> Targets:
@@ -55,7 +56,7 @@ class TestG7ReadPath(unittest.TestCase):
         cam = RecordingCam()
         f = camera.collect_facts(cam, t)
         # exactly one RAM read, the USB-readable KEY block; nothing below 0x4c0000 (which hangs the G7)
-        self.assertEqual(cam.reads, [(KEY_BLOCK, 1024)])
+        self.assertEqual(cam.reads, [(KEY_BLOCK, KEY_LEN)])
         self.assertTrue(all(addr >= 0x4C0000 for addr, _ in cam.reads))
         self.assertIn("key", f.blocks)
         self.assertEqual(f.version_word, 0x0220)        # taken from the profile, not read

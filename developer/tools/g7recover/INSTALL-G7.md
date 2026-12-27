@@ -1,5 +1,19 @@
 # G7 installer wiring (Phase A) — status
 
+> **LIVE-RAM CORRECTION (2026-12-28, camera read-only).** The first live check — reading the KEY block before any
+> flash — caught a wrong assumption: the high **`.data`** regions do **not** map flat `image_offset + 0x20000`. The
+> verify pubkey is live at RAM **`0x622bc6`**, not the `0x622846` that image offset `0x602846 + 0x20000` predicted
+> (a `+0x380` shift; the AES key shifts a different `+0x3a8`, so the map is region-dependent). The pubkey value is the
+> expected `42dbf49a…` and is **unique** in readable RAM, so the camera is stock and `0x622bc6` is unambiguously the
+> verifier's key. Fixes applied: the KEY fingerprint is now the **64 pubkey bytes at `0x622bc6`** (official
+> `c429ec79…`, custom = sha256(project pubkey) `76d1a6ba…`), and `ram_key.key_addr = 0x622bc6`. **The packages are
+> unchanged and still correct** — they patch *image offset* `0x602846`, which loads to `0x622bc6`. `.text`/code maps
+> flat (which is why the loader hook at `0x2ae51e` validated); only the high `.data` fingerprints were affected, and
+> of those only KEY is USB-readable/used. Remaining unknown, resolved safely at update 1: that the verifier *reads*
+> `0x622bc6` (uniqueness strongly implies it); if it read elsewhere, the stock updater would simply reject the
+> project-signed package — a failed update, not a brick.
+
+
 Phase A prepares the flash path so the staged hardware test (`HW-TEST-PLAN.md`) can begin. It writes nothing to
 any camera. Everything here is offline except where noted.
 

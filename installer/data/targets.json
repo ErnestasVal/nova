@@ -671,11 +671,11 @@
       },
       "blocks": {
         "key": {
-          "addr": "0x622800",
-          "len": 1024,
+          "addr": "0x622bc6",
+          "len": 64,
           "usb_readable": true,
-          "official": "2a9714e0be7e0c5b9b32890f317ba7ba5183b1684a4579f3118b0c61ef0402ef",
-          "custom": "826d885c4e8908f145ec0d5eb137804e90c157f0db35e0614ab3f0df137c6d1d"
+          "official": "c429ec793d19b2ffd037000a6fb2be0e54c68f49abc7929afc9695d1efecfdaf",
+          "custom": "76d1a6ba0bb28fe9db6eb40f5f0bbfcf40f0bd1b4eb8e8b6bc83d0584fd4f821"
         },
         "hook": {
           "addr": "0x2ae400",
@@ -696,7 +696,8 @@
           "len": 1024,
           "usb_readable": false,
           "official": "f7e0f09faa7cdf7df7fd70689f09855badd3f1354cb27bd6c4c48235be68a987"
-        }
+        },
+        "_comment": "live-grounded 2026-12-28: the high .data regions do NOT map flat image_offset+0x20000 (confirmed on the camera: the verify pubkey is at RAM 0x622bc6, not the 0x622846 that image offset 0x602846 + 0x20000 predicted; the AES key shifts differently, +0x3a8). So the KEY fingerprint is the 64 pubkey bytes read live at 0x622bc6. The package patch stays at image offset 0x602846 (correct: it loads to 0x622bc6). hook/ldr/version below are image-derived and NOT used (usb_readable false) - the G7 decide path reads only KEY."
       },
       "header_bump": [
         {
@@ -765,7 +766,7 @@
       "ram_key": {
         "tool": "script",
         "fallback": "builtin",
-        "key_addr": "0x622846",
+        "key_addr": "0x622bc6",
         "block": "key"
       },
       "card_name": "G7___V22.bin",
