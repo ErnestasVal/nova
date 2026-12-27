@@ -141,3 +141,24 @@ hashes won't match and there's no global shift. So:
   long project dominated by the display layer and the two big feature clusters.
 
 The good news stands: nothing here is blocked by an unknown anymore. Gate 3 is *work*, not *risk*.
+
+---
+
+## Progress log (static analysis from the firmware image)
+
+**Platform layer — DONE and cross-verified against GX80 v1.3** (`developer/sdk/g7.h`):
+caches/IRQ, the file API (`fs_open 0x2bf1cc` … byte-identical to GX80's), and the kernel set
+(`acre_tsk 0x2c978`, `sys_ticks 0x32348`, `dly_tsk 0x2e244`, `get_pri 0x2e388`, `chg_pri 0x2cb20`,
+`indicator_set 0x23ca96`). Every address was confirmed by `match_gx80.py` against the decrypted GX80
+firmware. **`fwid` DONE** (`developer/sdk/g7_fwid.h`).
+
+**Tier-2 memory map — partial:** the G7 program content ends at RAM `0x7a2ef4`, leaving a **~512 KiB
+contiguous free tail `0x7a2ef4..0x820000`** (all `0xFF`, unreferenced) — the FAR-region candidate for
+NOVA's scratch/LUT tables. The *rest* of the memory map (where NOVA's ~1 MB image+BSS loads, the free
+RAM arenas, the menu-time pool lease, the webcam ring) **cannot be derived from the firmware image** —
+the GX80 map came from live RAM dumps. Completing Tier-2 needs **G7 RAM dumps over `04da:2370`**
+(`ramdump.py` already does this).
+
+**This is the boundary of static-from-image analysis.** What remains needs the camera (RAM dumps) or
+is large from-scratch engineering: the SD-boot loader (sources not public even for the GX80), display
+ownership (`disp.c`/`hud.c`), and the feature ports.
