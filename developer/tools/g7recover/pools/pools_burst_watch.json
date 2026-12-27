@@ -1,0 +1,106 @@
+{
+ "label": "burst",
+ "watch_s": 180.0,
+ "samples": 3495,
+ "pools": [
+  {
+   "id": 1,
+   "created": true,
+   "base": 41728700,
+   "size": 16384,
+   "free": 16308,
+   "max_free": 16308,
+   "t_min": 0.0
+  },
+  {
+   "id": 2,
+   "created": true,
+   "base": 41745084,
+   "size": 65536,
+   "free": 65436,
+   "max_free": 65500,
+   "t_min": 56.3
+  },
+  {
+   "id": 3,
+   "created": true,
+   "base": 41810620,
+   "size": 295936,
+   "free": 283320,
+   "max_free": 293160,
+   "t_min": 142.5
+  },
+  {
+   "id": 4,
+   "created": true,
+   "base": 42106556,
+   "size": 131072,
+   "free": 124684,
+   "max_free": 127400,
+   "t_min": 0.0
+  },
+  {
+   "id": 5,
+   "created": true,
+   "base": 42237628,
+   "size": 65536,
+   "free": 63592,
+   "max_free": 64668,
+   "t_min": 153.2
+  },
+  {
+   "id": 6,
+   "created": true,
+   "base": 42303164,
+   "size": 8192,
+   "free": 8184,
+   "max_free": 8184,
+   "t_min": 0.0
+  },
+  {
+   "id": 7,
+   "created": true,
+   "base": 42311356,
+   "size": 40960,
+   "free": 39628,
+   "max_free": 40952,
+   "t_min": 55.9
+  },
+  {
+   "id": 8,
+   "created": true,
+   "base": 42352316,
+   "size": 8192,
+   "free": 8024,
+   "max_free": 8184,
+   "t_min": 92.8
+  },
+  {
+   "id": 9,
+   "created": true,
+   "base": 42360508,
+   "size": 20480,
+   "free": 19920,
+   "max_free": 20188,
+   "t_min": 56.5
+  },
+  {
+   "id": 10,
+   "created": true,
+   "base": 42380988,
+   "size": 16384,
+   "free": 16376,
+   "max_free": 16376,
+   "t_min": 0.0
+  },
+  {
+   "id": 11,
+   "created": true,
+   "base": 42579320,
+   "size": 98304,
+   "free": 82840,
+   "max_free": 85100,
+   "t_min": 55.9
+  }
+ ]
+}

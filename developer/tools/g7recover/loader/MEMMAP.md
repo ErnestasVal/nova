@@ -213,3 +213,8 @@ engine, against an observed peak of ~12 KiB. The block's address depends on what
 2.8 KiB is permanently in use), so NOVA in that block must be **position-independent or relocated by the
 bootstrap** (the gap-resident M0 code knows the address `pget_mpl` returns and can apply a small relocation
 table). Still unmeasured: short peaks around record start/stop, and the untested modes listed above.
+
+**Burst shooting (`--watch 180`, 3,495 samples at ~20/s, owner shooting long H bursts):** the lowest free per
+pool over the whole 3 minutes: pool 3 `0x452b8` (276.7 KiB, at 142.5 s; ~12.3 KiB used at peak), pool 4
+`0x1e70c` (121.8 KiB), pool 11 `0x14398` (80.9 KiB), pool 5 `0xf868`, pool 7 `0x9acc`, others ≥95%. Burst
+buffers don't come from these pools. Pool 3's worst case across every state measured is still ~12 KiB used.

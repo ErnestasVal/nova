@@ -104,6 +104,49 @@ def snapshot(label, out, walk, pools, max_blocks):
     return 0
 
 
+def watch(label, out, seconds):
+    """Re-read only the control blocks (cache cleared each pass) for `seconds`; keep min/max free per pool."""
+    import time
+    r = Reader()
+    res = {"label": label, "watch_s": seconds, "samples": 0, "pools": []}
+    try:
+        n = min(r.u32(POOL_COUNT), 64)
+        cbs = {}
+        for pid in range(1, n + 1):
+            cb = r.u32(CB_TABLE + (pid - 1) * 4)
+            if cb:
+                cbs[pid] = cb
+        stats = {pid: {"min": None, "max": None, "t_min": None} for pid in cbs}
+        size = {pid: r.u32(cb + 0x44) for pid, cb in cbs.items()}
+        base = {pid: r.u32(cb + 0x4C) for pid, cb in cbs.items()}
+        t0 = time.time()
+        while time.time() - t0 < seconds:
+            r.cache.clear()
+            t = time.time() - t0
+            for pid, cb in cbs.items():
+                f = r.u32(cb + 8)
+                s = stats[pid]
+                if s["min"] is None or f < s["min"]:
+                    s["min"], s["t_min"] = f, round(t, 1)
+                if s["max"] is None or f > s["max"]:
+                    s["max"] = f
+            res["samples"] += 1
+            if res["samples"] % 20 == 0:
+                print(f"\r[{label}] {t:5.1f}s {res['samples']} samples", end="", file=sys.stderr, flush=True)
+        print(file=sys.stderr)
+        for pid in cbs:
+            s = stats[pid]
+            res["pools"].append({"id": pid, "created": True, "base": base[pid], "size": size[pid], "free": s["min"],
+                                 "max_free": s["max"], "t_min": s["t_min"]})
+            print(f"  pool {pid:2d} size {size[pid]:#8x} min free {s['min']:#8x} ({s['min'] * 100 // max(size[pid], 1):3d}%)"
+                  f" at {s['t_min']}s, max {s['max']:#8x}", file=sys.stderr)
+    finally:
+        r.close()
+    Path(out).write_text(json.dumps(res, indent=1))
+    print(f"wrote {out} ({res['samples']} samples)")
+    return 0
+
+
 def summary(files):
     snaps = [json.loads(Path(f).read_text()) for f in files]
     ids = sorted({p["id"] for s in snaps for p in s["pools"] if p.get("created")})
@@ -130,10 +173,14 @@ def main():
     ap.add_argument("--pools", type=lambda s: {int(x) for x in s.split(",")}, default=set())
     ap.add_argument("--max-blocks", type=int, default=400)
     ap.add_argument("--summary", nargs="+")
+    ap.add_argument("--watch", type=float, metavar="SECONDS",
+                    help="with --snapshot LABEL: sample the control blocks repeatedly and keep the minimum free")
     a = ap.parse_args()
     if a.snapshot:
         if not a.out:
             ap.error("--snapshot needs --out")
+        if a.watch:
+            return watch(a.snapshot, a.out, a.watch)
         return snapshot(a.snapshot, a.out, a.walk, a.pools, a.max_blocks)
     if a.summary:
         return summary(a.summary)
