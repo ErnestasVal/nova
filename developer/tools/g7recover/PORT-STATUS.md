@@ -48,6 +48,12 @@ Wired: `developer/src/g7_state.h`, included by `fw.c` under `-DNOVA_G7` (`ST_MEM
 with `-DNOVA_G7`. LUT-only stubs: `st_recording`→0, `st_card_present`→1, `st_rtc_get`→zero, exposure→0,
 touch→an empty record.
 
+## G7 M1/M2 BUILD: READY FOR HARDWARE PRE-WORK (2026-12-27)
+`developer/build_g7.sh` builds and checks everything (scan, budgets, relocation proof, bootstrap emulation 20/20) and
+writes the card files `out/g7/GX80LDR.BIN` + `out/g7/NOVAG7.BIN`. Design: `port/G7-BUILD-PLAN.md`. Next:
+**`HW-TEST-PLAN.md`** (pre-work P1 bootstrap card log, P2 stage switch, P3 installer entries; then steps 0-6, each only
+with the owner's go-ahead).
+
 ## M1/M2 FEASIBILITY: GO (2026-12-27), see `port/M1M2-FEASIBILITY.md`
 Owner's rule: only continue if M1 (HUD) and M2 (button selector) are achievable. No blocker found:
 - M2: key scan `0x2c8c8a`, hook site `0x2c9016`, key struct `0x01dbe4fc` (G7 key code differs; found via its helpers).
