@@ -1,0 +1,178 @@
+{
+ "label": "rec4k",
+ "pools": [
+  {
+   "id": 1,
+   "created": true,
+   "cb": 28403860,
+   "magic_ok": true,
+   "free": 16308,
+   "nblocks": 6,
+   "first": 41728768,
+   "base": 41728700,
+   "size": 16384,
+   "attr": 0
+  },
+  {
+   "id": 2,
+   "created": true,
+   "cb": 28403944,
+   "magic_ok": true,
+   "free": 65500,
+   "nblocks": 9,
+   "first": 41745112,
+   "base": 41745084,
+   "size": 65536,
+   "attr": 0
+  },
+  {
+   "id": 3,
+   "created": true,
+   "cb": 28404028,
+   "magic_ok": true,
+   "free": 286088,
+   "nblocks": 22,
+   "first": 41819860,
+   "base": 41810620,
+   "size": 295936,
+   "attr": 0
+  },
+  {
+   "id": 4,
+   "created": true,
+   "cb": 28404112,
+   "magic_ok": true,
+   "free": 126144,
+   "nblocks": 59,
+   "first": 42110028,
+   "base": 42106556,
+   "size": 131072,
+   "attr": 0
+  },
+  {
+   "id": 5,
+   "created": true,
+   "cb": 28404196,
+   "magic_ok": true,
+   "free": 63856,
+   "nblocks": 68,
+   "first": 42238452,
+   "base": 42237628,
+   "size": 65536,
+   "attr": 0
+  },
+  {
+   "id": 6,
+   "created": true,
+   "cb": 28404280,
+   "magic_ok": true,
+   "free": 8184,
+   "nblocks": 2,
+   "first": 42303164,
+   "base": 42303164,
+   "size": 8192,
+   "attr": 0
+  },
+  {
+   "id": 7,
+   "created": true,
+   "cb": 28404364,
+   "magic_ok": true,
+   "free": 36828,
+   "nblocks": 10,
+   "first": 42311356,
+   "base": 42311356,
+   "size": 40960,
+   "attr": 0
+  },
+  {
+   "id": 8,
+   "created": true,
+   "cb": 28404448,
+   "magic_ok": true,
+   "free": 6432,
+   "nblocks": 20,
+   "first": 42353836,
+   "base": 42352316,
+   "size": 8192,
+   "attr": 0
+  },
+  {
+   "id": 9,
+   "created": true,
+   "cb": 28404532,
+   "magic_ok": true,
+   "free": 19540,
+   "nblocks": 44,
+   "first": 42361440,
+   "base": 42360508,
+   "size": 20480,
+   "attr": 0
+  },
+  {
+   "id": 10,
+   "created": true,
+   "cb": 28404616,
+   "magic_ok": true,
+   "free": 16376,
+   "nblocks": 2,
+   "first": 42380988,
+   "base": 42380988,
+   "size": 16384,
+   "attr": 0
+  },
+  {
+   "id": 11,
+   "created": true,
+   "cb": 28404700,
+   "magic_ok": true,
+   "free": 89104,
+   "nblocks": 33,
+   "first": 42586656,
+   "base": 42579320,
+   "size": 98304,
+   "attr": 0
+  },
+  {
+   "id": 12,
+   "created": false
+  },
+  {
+   "id": 13,
+   "created": false
+  },
+  {
+   "id": 14,
+   "created": false
+  },
+  {
+   "id": 15,
+   "created": false
+  },
+  {
+   "id": 16,
+   "created": false
+  },
+  {
+   "id": 17,
+   "created": false
+  },
+  {
+   "id": 18,
+   "created": false
+  },
+  {
+   "id": 19,
+   "created": false
+  },
+  {
+   "id": 20,
+   "created": false
+  },
+  {
+   "id": 21,
+   "created": false
+  }
+ ],
+ "pool_count": 21
+}

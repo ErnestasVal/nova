@@ -173,3 +173,32 @@ including `0xe2918`/`0xe7e8e…0xe8de4` next to the image-engine LUT writers, so
 NOVA a permanent block via `pget_mpl` at boot. The GX80 notes put pool 3 at ~287 KiB free in live view, but its
 recording/playback peak was never measured. The small bootstrap in the `0x3c518` gap would allocate the block
 and load a relocatable NOVA into it.
+
+### Live pool measurement (2026-12-27, `poolscan.py`, control blocks only; data in `pools/`)
+Total free bytes per pool, read from each control block's `+0x08` (what `ref_mpl` reports). The UI anchors
+confirmed each state: menu = app 2 / screen 1 / memmode 0x1a; playback = app 5 / screen 0x3001 / memmode 2;
+4K recording = app 1 / screen 0x1001 / memmode 0x1a (pools 7–9 moved only there).
+
+| pool | base | size | live | menu | playback | video play | 4K rec | min free |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `0x027cbabc` | 16 KiB | 0x3fb4 | = | = | = | = | 0x3fb4 |
+| 2 | `0x027cfabc` | 64 KiB | 0xffdc | = | = | = | = | 0xffdc |
+| **3** | `0x027dfabc` | **289 KiB** | 0x47928 | = | = | 0x45718 | 0x45d88 | **0x45718 (277 KiB)** |
+| **4** | `0x02827ebc` | **128 KiB** | 0x1f33c | = | = | 0x1edb8 | 0x1ecc0 | **0x1ecc0 (123 KiB)** |
+| 5 | `0x02847ebc` | 64 KiB | 0xfd18 | = | = | 0xfa4c | 0xf970 | 0xf970 |
+| 6 | `0x02857ebc` | 8 KiB | 0x1ff8 | = | = | = | = | 0x1ff8 |
+| 7 | `0x02859ebc` | 40 KiB | 0x9ff8 | = | = | 0x9d24 | 0x8fdc | 0x8fdc |
+| 8 | `0x02863ebc` | 8 KiB | 0x1ff8 | = | = | 0x1f34 | 0x1920 | 0x1920 |
+| 9 | `0x02865ebc` | 20 KiB | 0x4f2c | = | = | 0x4e00 | 0x4c54 | 0x4c54 |
+| 10 | `0x0286aebc` | 16 KiB | 0x3ff8 | = | = | = | = | 0x3ff8 |
+| **11** | `0x0289b578` | **96 KiB** | 0x17ff8 | = | 0x15c1c | 0x14c8c | 0x15c10 | **0x14c8c (83 KiB)** |
+
+**Reading:** the pools are nearly idle in every state measured. Pool 3 (the GX80's movie/playback pool) peaks at
+~12 KiB used and pool 4 at ~5 KiB. A permanent block for M1/M2 (~60 KiB code+BSS without fonts) looks
+affordable from pool 3 (e.g. 128 KiB, leaving ~150 KiB above the observed peak) or pool 4 (64 KiB, leaving ~59 KiB).
+
+**Not yet covered:** (1) these are *total* free bytes; the largest single free block (fragmentation) needs
+`--walk`, which reads pool memory (`0x27…`, never read before; try one pool). (2) Point samples: short peaks
+(record start/stop, writing the clip at stop) can be missed; repeat during start/stop. (3) Untested modes: FHD
+high-speed, 4K Photo / Post Focus, in-camera RAW processing, Wi-Fi, firmware update. (4) The GX80 lease rule
+(keep ≥128 KiB free in pool 3) is the conservative precedent.
