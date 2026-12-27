@@ -48,7 +48,18 @@ Wired: `developer/src/g7_state.h`, included by `fw.c` under `-DNOVA_G7` (`ST_MEM
 with `-DNOVA_G7`. LUT-only stubs: `st_recording`→0, `st_card_present`→1, `st_rtc_get`→zero, exposure→0,
 touch→an empty record.
 
-## NEXT STEP — confirm on camera (read-only, can't brick), then the G7 SDK wiring
+## 2026-12-27 camera session results
+- **Anchors CONFIRMED on the camera** (live-view screen): `0x01b6d8ec`=1, `0x01b6d8bc`=0x1001,
+  `0x0355b18c`=0x1a (`g7_state_live2.bin`, untracked).
+- **LUT register layout VERIFIED statically** (no longer inferred): getter `0xfd610` and hook site
+  `0xf0812` are instruction-identical; LUT-section writers GX80 `0xe6194`/`0xe6082` → G7 `0xf0164`/`0xf0052`
+  have 0 differing instructions, all immediates the same (sub-lattices `0x200…0xa70`, signature `+0xb70`);
+  section base `#0x14e4` is used at the same 5 sites; image stride `0x843` words. `lut3d.c` transfers unchanged.
+- **NEW BLOCKER: the program tail is not proven safe.** In live view `0x7a2000..0x820000` reads all `0x00`
+  (the image and the earlier service-mode probe show `0xFF`), so the firmware writes it after boot. No
+  `load_addr` is validated. See `loader/MEMMAP.md` (2026-12-27 section).
+
+## NEXT STEP — confirm on camera (read-only, can't brick), then the G7 SDK wiring (anchor check DONE)
 Service mode (DISPLAY+AF/AE LOCK+RIGHT at power-on; USB `04da:2370`). `statefind.py` now defaults to the G7
 windows and checks the predictions:
 ```

@@ -58,3 +58,23 @@ load address needs one of: (a) a **slim G7 NOVA** that fits the program tail; (b
 small reserved gap plus **live dumps taken at successive boot stages** (service-mode snapshots cannot
 prove a region stays free under operation); or (c) splitting NOVA's load (code in the tail, BSS in a
 separately-validated spot). `build_loader.py` now rejects `0x800000`, `0x1db0000`, and `0xf20000`.
+
+## 2026-12-27: the program tail is NOT proven safe (live read contradicts the service-mode probe)
+A read-only dump of `0x7a2000..0x820000`, taken with the camera on its live-view screen (UI anchors at their
+live-view values), reads **entirely `0x00`**. The firmware image has `0xFF` there, and the earlier
+service-mode probe recorded `0xFF`. So after boot the firmware **writes** the whole tail. It could be a
+one-time clear early in boot, or a heap or buffer arena that comes into use later. Both look the same in a
+single dump. No firmware code references the boundaries (`0x7a2ef4`, `0x81ffff`); `0x820000` appears only in
+two data tables (`0x621d10`, `0x720cf0`, likely region descriptors). Until we know *when* the clear happens
+relative to the loader hook (`0x2ae51e`), the tail cannot be called safe either.
+
+Consequence: **no G7 `load_addr` is validated.** Placing NOVA in the tail is safe only if the clear finishes
+before the loader runs and nothing reuses the region later.
+
+How to tell (read-only):
+1. Compare an early-boot read with a live-view read. The service-mode `0xFF` probe vs today's `0x00` already
+   suggests the write happens after service-mode entry.
+2. Re-dump during recording and playback. If it stays all `0x00`, an untouched cleared BSS is more likely
+   than an active heap.
+3. Static: find the firmware routine that zero-fills this range (a memset or clear loop over
+   `0x7a2ef4..0x820000`) and the boot stage that calls it.
