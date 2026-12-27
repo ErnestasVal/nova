@@ -1,0 +1,181 @@
+{
+ "label": "walk3",
+ "pools": [
+  {
+   "id": 1,
+   "created": true,
+   "cb": 28403860,
+   "magic_ok": true,
+   "free": 16308,
+   "nblocks": 6,
+   "first": 41728768,
+   "base": 41728700,
+   "size": 16384,
+   "attr": 0
+  },
+  {
+   "id": 2,
+   "created": true,
+   "cb": 28403944,
+   "magic_ok": true,
+   "free": 65500,
+   "nblocks": 12,
+   "first": 41745112,
+   "base": 41745084,
+   "size": 65536,
+   "attr": 0
+  },
+  {
+   "id": 3,
+   "created": true,
+   "cb": 28404028,
+   "magic_ok": true,
+   "free": 293160,
+   "nblocks": 25,
+   "first": 41813388,
+   "base": 41810620,
+   "size": 295936,
+   "attr": 0,
+   "walked": 24,
+   "free_blocks": 23,
+   "largest_free": 279284
+  },
+  {
+   "id": 4,
+   "created": true,
+   "cb": 28404112,
+   "magic_ok": true,
+   "free": 127396,
+   "nblocks": 64,
+   "first": 42110028,
+   "base": 42106556,
+   "size": 131072,
+   "attr": 0
+  },
+  {
+   "id": 5,
+   "created": true,
+   "cb": 28404196,
+   "magic_ok": true,
+   "free": 64668,
+   "nblocks": 67,
+   "first": 42238424,
+   "base": 42237628,
+   "size": 65536,
+   "attr": 0
+  },
+  {
+   "id": 6,
+   "created": true,
+   "cb": 28404280,
+   "magic_ok": true,
+   "free": 8184,
+   "nblocks": 2,
+   "first": 42303164,
+   "base": 42303164,
+   "size": 8192,
+   "attr": 0
+  },
+  {
+   "id": 7,
+   "created": true,
+   "cb": 28404364,
+   "magic_ok": true,
+   "free": 40952,
+   "nblocks": 10,
+   "first": 42311356,
+   "base": 42311356,
+   "size": 40960,
+   "attr": 0
+  },
+  {
+   "id": 8,
+   "created": true,
+   "cb": 28404448,
+   "magic_ok": true,
+   "free": 8184,
+   "nblocks": 20,
+   "first": 42352316,
+   "base": 42352316,
+   "size": 8192,
+   "attr": 0
+  },
+  {
+   "id": 9,
+   "created": true,
+   "cb": 28404532,
+   "magic_ok": true,
+   "free": 20188,
+   "nblocks": 41,
+   "first": 42360680,
+   "base": 42360508,
+   "size": 20480,
+   "attr": 0
+  },
+  {
+   "id": 10,
+   "created": true,
+   "cb": 28404616,
+   "magic_ok": true,
+   "free": 16376,
+   "nblocks": 2,
+   "first": 42380988,
+   "base": 42380988,
+   "size": 16384,
+   "attr": 0
+  },
+  {
+   "id": 11,
+   "created": true,
+   "cb": 28404700,
+   "magic_ok": true,
+   "free": 86948,
+   "nblocks": 31,
+   "first": 42588828,
+   "base": 42579320,
+   "size": 98304,
+   "attr": 0
+  },
+  {
+   "id": 12,
+   "created": false
+  },
+  {
+   "id": 13,
+   "created": false
+  },
+  {
+   "id": 14,
+   "created": false
+  },
+  {
+   "id": 15,
+   "created": false
+  },
+  {
+   "id": 16,
+   "created": false
+  },
+  {
+   "id": 17,
+   "created": false
+  },
+  {
+   "id": 18,
+   "created": false
+  },
+  {
+   "id": 19,
+   "created": false
+  },
+  {
+   "id": 20,
+   "created": false
+  },
+  {
+   "id": 21,
+   "created": false
+  }
+ ],
+ "pool_count": 21
+}

@@ -202,3 +202,14 @@ affordable from pool 3 (e.g. 128 KiB, leaving ~150 KiB above the observed peak) 
 (record start/stop, writing the clip at stop) can be missed; repeat during start/stop. (3) Untested modes: FHD
 high-speed, 4K Photo / Post Focus, in-camera RAW processing, Wi-Fi, firmware update. (4) The GX80 lease rule
 (keep ≥128 KiB free in pool 3) is the conservative precedent.
+
+**Pool 3 walk (`--walk --pools 3`, after the 4K recording stopped):** reading pool memory (`0x27…`) works; no
+hang. 25 blocks (24 walked from the cursor `0x27e058c`), 23 free, **largest free block `0x442f4` = 272.7 KiB**
+of `0x47928` total free. So pool 3's free space is one block plus small leftovers.
+
+**Design consequence:** a bootstrap that calls `pget_mpl(3, size)` once at boot, when the pool is at its
+emptiest, gets a contiguous block (e.g. 128 KiB) and still leaves ~145 KiB in one piece for the movie/playback
+engine, against an observed peak of ~12 KiB. The block's address depends on what was allocated first (about
+2.8 KiB is permanently in use), so NOVA in that block must be **position-independent or relocated by the
+bootstrap** (the gap-resident M0 code knows the address `pget_mpl` returns and can apply a small relocation
+table). Still unmeasured: short peaks around record start/stop, and the untested modes listed above.
