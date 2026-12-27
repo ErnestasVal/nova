@@ -120,6 +120,7 @@ def watch(label, out, seconds):
         size = {pid: r.u32(cb + 0x44) for pid, cb in cbs.items()}
         base = {pid: r.u32(cb + 0x4C) for pid, cb in cbs.items()}
         t0 = time.time()
+        timeline = {}                                    # second -> {pool: min free in that second}
         while time.time() - t0 < seconds:
             r.cache.clear()
             t = time.time() - t0
@@ -130,6 +131,8 @@ def watch(label, out, seconds):
                     s["min"], s["t_min"] = f, round(t, 1)
                 if s["max"] is None or f > s["max"]:
                     s["max"] = f
+                sec = timeline.setdefault(int(t), {})
+                sec[pid] = min(sec.get(pid, f), f)
             res["samples"] += 1
             if res["samples"] % 20 == 0:
                 print(f"\r[{label}] {t:5.1f}s {res['samples']} samples", end="", file=sys.stderr, flush=True)
@@ -140,6 +143,13 @@ def watch(label, out, seconds):
                                  "max_free": s["max"], "t_min": s["t_min"]})
             print(f"  pool {pid:2d} size {size[pid]:#8x} min free {s['min']:#8x} ({s['min'] * 100 // max(size[pid], 1):3d}%)"
                   f" at {s['t_min']}s, max {s['max']:#8x}", file=sys.stderr)
+        res["timeline"] = {str(k): v for k, v in sorted(timeline.items())}
+        print("  timeline, KiB free per 10 s window (min) for pools 3 / 4 / 11:", file=sys.stderr)
+        for w in range(0, int(seconds), 10):
+            secs = [timeline[k] for k in range(w, w + 10) if k in timeline]
+            if secs:
+                m = [min(x.get(p, 1 << 30) for x in secs) for p in (3, 4, 11)]
+                print(f"    {w:4d}-{w + 10:<4d}s  {m[0] / 1024:6.1f} {m[1] / 1024:6.1f} {m[2] / 1024:6.1f}", file=sys.stderr)
     finally:
         r.close()
     Path(out).write_text(json.dumps(res, indent=1))

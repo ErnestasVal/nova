@@ -50,6 +50,15 @@ stop), especially **pool 11** (tightest: ~25 KiB left at its measured low). **Pa
 pool 11 ≥ 16 KiB free beyond NOVA's blocks in every mode (the bootstrap's own margins). **Else:** move the scratch
 block or shrink it before going further.
 
+**Step 0 result (2026-12-28): PASS.** `poolscan.py --watch 600` (11,489 samples, `pools/pools_step0_watch.json`), owner
+exercised Full HD recording, 4K Photo, mode switching and Wi-Fi on (Post Focus / RAW processing / others not used by the
+owner, skipped). Lowest free: pool 3 0x44724 (273.8 KiB, new low, ~15.2 KiB firmware peak), pool 4 0x1e734 (121.8 KiB),
+pool 11 0x14390 (80.9 KiB, same as the burst low). After NOVA's blocks (+64 B alignment): 113.5 / 60.2 / 24.6 KiB left
+at those peaks vs the bootstrap margins 64 / 32 / 16 KiB. Caveats: the margins count total free bytes; the firmware's
+allocations need contiguous blocks, and NOVA's block can split a pool's free space, so pool 11 (24.6 KiB left) is the one
+to watch in step 3 (`poolscan.py --watch` with NOVA loaded). Wi-Fi changed the pools little; it may not have been fully
+active with USB service mode connected.
+
 ### Step 1 — loader install (the only step with brick risk)
 The owner runs the installer with the G7 loader (after P3), with **no NOVA files on the card**.
 **Pass:** the camera boots and works normally, repeatedly (several power cycles, live view, menu, playback, a short
