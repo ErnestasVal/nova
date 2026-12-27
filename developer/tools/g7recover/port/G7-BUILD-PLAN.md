@@ -27,10 +27,19 @@ G7 (D-cache cleaned, I-cache invalidated before the site is patched). The bootst
 
 ## Steps
 1. DONE `g7_addr.h` (all addresses + evidence), `disp.c`, `hud.c` (settings-free layout).
-2. `fw.c` + `tramp.S` + `plat.h`: G7 addresses (ip hook, key hook, KS, TCB, pools, fs, redraw, OSD), touch hook off,
+2. DONE `fw.c` + `tramp.S` + `plat.h`: G7 addresses (ip hook, key hook, KS, TCB, pools, fs, redraw, OSD), touch hook off,
    journal/unhook off, `g7_fwid.h`, K_FN2 = `0x20000`, FAR = BSS.
-3. `feat.c`: compile out the non-LUT firmware patches (29:59, 4K/bitrate, ALC, LED, …) under `NOVA_G7`.
-4. `build.sh G7=1`: module list = LUT_ONLY minus native/pstyle (stubbed), `-DNOVA_G7 -DNOVA_FW=22`, `SDK=sdk_g7`
+3. DONE `feat.c`: compile out the non-LUT firmware patches (29:59, 4K/bitrate, ALC, LED, …) under `NOVA_G7`.
+4. DONE as `build_g7.sh` (separate from build.sh; GX80 outputs unchanged), with `nova_g7.ld` and the safety scan
+   `g7scan.py` (fails on any GX80-only constant: it caught GX80 fs_seek in p_fseek, the journal in nj_note, and the
+   i18n language arena that ran from NOVA's end to 0x90a800 — on the G7 that would overwrite firmware pool memory;
+   G7 = English only). Status: links, scan clean, **530,896 bytes incl. BSS — must shrink to fit pool 3**:
+   - `band` 138 KiB (menu render band; also the .cube scratch) -> a CUBE_WORK_SIZE (53.7 KiB) scratch, after checking
+     ovl.c's sprite use of it
+   - `asset_blob` 134 KiB (~20 fonts) -> regenerate assets for the G7 with only the HUD fonts
+   - `nova_stack` 24 KiB, `spr_chip` 20 KiB, `E` 15 KiB -> size for M1/M2
+   Target: <= 0x30000 (192 KiB), leaving ~80 KiB of pool 3 above the measured ~12 KiB peak.
+   Original wording of step 4: `build.sh G7=1`: module list = LUT_ONLY minus native/pstyle (stubbed), `-DNOVA_G7 -DNOVA_FW=22`, `SDK=sdk_g7`
    (`gx80.h` shim over `g7.h`), outputs to `out/g7/`; refuses to produce anything that still contains a GX80-only
    hook address (a scan of the binary for the GX80 site words).
 5. Relocatable link (`-fropi`/`-frwpi` is not available for this code; instead: link at 0, keep `--emit-relocs`, a

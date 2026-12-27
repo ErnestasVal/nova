@@ -102,6 +102,9 @@ u32 p_peek32(u32 a) { return *(volatile u32 *)a; } u16 p_peek16(u32 a) { return 
 static int nj_on;                                                         /* journal started by this instance (nova_entry) */
 static void nj_note(u32 a, const u8 *b, u32 n, int code)
 {
+#ifdef NOVA_G7
+    (void)a; (void)b; (void)n; (void)code; return;                       /* G7: no journal (NJ_AT is G7 postboot1 code) */
+#endif
     if (!nj_on || n == 0 || n > 8) return;
     if (!uh_persistent(a)) {                     /* b20: elsewhere in firmware RAM only a pointer INTO NOVA is journalled (stale
                                                     after a restart: theme loader entries, live mode descriptor, callbacks) */
@@ -202,7 +205,7 @@ void p_fclose(void) { if (g_stream_open) { fs_close(&g_stream); g_stream_open = 
 int p_fseek(u32 off)
 {
     if (!g_stream_open) return -1;
-    long long r = ((long long (*)(fs_file *, int, long long, int))(0x317902u | 1))(&g_stream, 0, (long long)off, 0);
+    long long r = ((long long (*)(fs_file *, int, long long, int))(FW_FS_LSEEK | 1))(&g_stream, 0, (long long)off, 0);
     return (u32)r == off && (u32)((unsigned long long)r >> 32) == 0 ? 0 : -1;
 }
 /* b25: size of the open stream (fs_seek to the end, whence 2, then back to 0); -1 = unknown */

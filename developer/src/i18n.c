@@ -65,7 +65,12 @@ static const char LANG_PATH[] = "a:\\NOVALANG.BIN";
 extern char _end[];
 #define I18N_ARENA_END 0x0090a800u   /* b25: up to the warm-restart journal (unhook.h NJ_AT). Until b24 it ran to 0x90f800 and a
                                         large block (ru, 74 KB) overwrote the journal at 0x90a000 */
+#ifdef NOVA_G7                                         /* G7: NOVA sits in a pool-3 block; the RAM after it belongs to the
+                                                           firmware. No language arena: English only (load() refuses, -4) */
+static u8 *arena(u32 *len) { *len = 0; return (u8 *)_end; }
+#else
 static u8 *arena(u32 *len) { u32 a = ((u32)_end + 63) & ~63u; *len = I18N_ARENA_END > a ? I18N_ARENA_END - a : 0; return (u8 *)a; }
+#endif
 #else
 static u8 sim_arena[160 * 1024] __attribute__((aligned(64)));      /* PC simulator: the payload's free RAM, roughly */
 static u8 *arena(u32 *len) { *len = sizeof sim_arena; return sim_arena; }
