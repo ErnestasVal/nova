@@ -56,3 +56,6 @@ Thumbs.db
 *.swp
 .idea/
 .vscode/
+
+# G7 port: camera RAM snapshots from statefind.py (raw camera RAM, do not commit)
+/developer/tools/g7recover/*.bin
