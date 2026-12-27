@@ -29,3 +29,7 @@ indicator_set	0x23ca96	thumb	0x243c2e	CONFIRMED(bytesig)	GX80 indicator_set byte
 # FAT-layer calls / the 0x20-byte fs_file struct, OR decode the camera-update flow (ECDSA verify is near
 # RAM 0x176000 region). The BL-call-tally tool (calls.py) + g7dis.py carry over as Ghidra cross-checks.
 # aux file-API members (not core 5): 0x2b08b8 path-op (delete/unlink; in cleanup paths), 0x2b121a/0x2b1392 opendir/readdir+closedir, 0x2b1118 path-flag op, 0x2b1e3a path-prep helper
+# --- Live-LUT image engine (Tier-3, user priority) ---
+ip_getter	0xfd610	thumb	0xf7024	CONFIRMED(bytesig)	register-image getter; unique 16-byte prologue match; returns image NOVA edits
+ip_hook_site	0xf0812	-	0xe6842	CONFIRMED(ctx8/8)	bl<getter> in image-processing task; p_ip_hook patches this; ORIG bytes 0cf0fdfe (p_peek16==0xf00c,+2==0xfefd)
+# register-image LAYOUT verified same (WB-gain builder writes +0x10/+0x2e/+0x44/+0x4c in both) -> lut3d.c transfers
