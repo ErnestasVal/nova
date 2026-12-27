@@ -34,3 +34,12 @@ The Live-LUT **apply** path is mapped: hook site + getter + register layout. To 
 
 This is the core of the user's Live-LUT feature, de-risked: the apply mechanism and register layout both
 transfer, with only addresses changed.
+
+## Firmware state the apply path needs (see STATE-PORT.md)
+`fw.c` reads camera state through `gx80_state.h`. For a `NOVA_LUT_ONLY` build this reduces to **2 RAM
+anchors** — `st_ui_app` (`0x01d6dbd4`, ==1 on the shooting screen) and the memmode variable
+(`0x03c5b1f4`, ==`0x18` in live-view) — which together gate "safe to install the image-engine hook"
+(`fw.c:440`, `:287`). Everything else is stubbable: `st_recording`→0, `st_card_present`→1,
+`st_rtc_get`→no-op, and the whole exposure row (`p_state_text` cases 0–4) is dead because `ui.c` only
+ever calls it with `what=5`. The 2 anchors are RAM *variables*, not code, so they can't be matched by
+signature; they're resolved by read-only RAM-dump diffing with `statefind.py` (next hardware session).
