@@ -1,112 +1,114 @@
 # G7 NOVA Port — Status & Continuation
 
-Session handoff for the NOVA → Lumix DMC-G7 port. Pick up from here.
+Session handoff for the NOVA → Lumix DMC-G7 port. Pick up from here. Branch **`g7-port`**.
+What happened in the last session and why: **`SESSION-2026-12-27.md`**.
 
 ## Project
-Porting **NOVA** (open-source firmware mod for Lumix GX80/GX85/GX7MkII) to the **Lumix DMC-G7**.
-Branch **`g7-port`**. User's priority feature = **Live LUTs** (Real-Time LUTs).
+Porting **NOVA** (open-source firmware mod for Lumix GX80/GX85/GX7MkII) to the **Lumix DMC-G7** (firmware 2.2).
+The owner's priority is **Live LUTs**. Scope of the first G7 release:
+- **M1:** the HUD shows the active LUT's name
+- **M2:** a button cycles through LUTs
+
+Rule set by the owner: no M0-only port; continue only because M1 and M2 were shown to be achievable.
 
 ## Gates
-- **Gate 1 (AES key): DONE** — G7 key `2d4d53908b679072590d59c3b758c680`, from camera RAM `0x798a48`,
-  verified 18/18 partitions. (gitignored `decrypted_g7/KEY.txt`)
-- **Gate 2 (ECDSA): DONE** — `0x9c` write op confirmed on camera; verify pubkey at G7 RAM `0x622846`
-  (prog `0x602846`); signing math transfers (`installer/project/gx80_sign.py` unchanged).
-- **Gate 3 (the port): in progress** — platform SDK done, Live-LUT apply mechanism mapped, last pieces scoped.
+- **Gate 1 (AES key): DONE.** G7 key `2d4d53908b679072590d59c3b758c680`, verified on 18/18 partitions
+  (gitignored `decrypted_g7/KEY.txt`).
+- **Gate 2 (ECDSA): DONE.** The `0x9c` write op was confirmed on the camera; the signing math transfers.
+- **Gate 3 (the port): code complete for M1/M2, verified offline. Hardware testing not started.**
 
-## Live-LUT apply mechanism: MAPPED
-- image-engine hook site: GX80 `0xe6842` → **G7 `0xf0812`** (8/8 context; ORIG bytes `0cf0fdfe`)
-- register getter: GX80 `0xf7024` → **G7 `0xfd610`** (unique prologue)
-- register layout (WB gains +0x10/+0x2e/+0x44/+0x4c) matches → `lut3d.c`/`lutc.c` transfer unchanged
-- Platform SDK `sdk/g7.h`: fs, kernel, cache, acre_tsk, icache/dcache confirmed (`port/g7_symbols.tsv`)
-
-## Milestone ladder (see `port/FW-ADDR-MAP.md`)
-Every firmware address `fw.c` hardcodes, classified DONE / ANCHOR / TODO / CONST:
-
-| Milestone | Does | Needs | Status |
-|---|---|---|---|
-| **M0 headless apply** (fixed LUT, no UI) | applies LUT every frame | hook ✓ + cache ✓ + 2 RAM anchors ✓ + pb1 gate ✓ | **addresses complete** (anchors: camera-confirm pending) |
-| **M1 HUD readout** (show LUT name) | OSD overlay | display ownership | 3 TODO (hardest): OSD buf `0x3dc3058`, present `0x966d08`, redraw `0x002bd114` (swap funnel `0x964408`→G7 `0x872690` found) |
-| **M2 Fn selector** (button cycles LUTs) | key input | key hook | 2 TODO: `0x164f82` KEY_SCAN, `0x1651da` KEY_SITE |
-
-Pool/fs/TCB addresses are off the LUT path → stubbed in `NOVA_LUT_ONLY`.
-
-## M0 anchors: RESOLVED statically (2026-12-27)
-The first snapshot pair (GX80 windows) found nothing usable: those G7 windows read back all zero, and the
-`0x01d6…` hits were records in a log. Static matching against GX80 v1.3 found the G7 addresses (evidence in
-`port/STATE-PORT.md` "Resolved"):
-
-| | GX80 | G7 |
+## Where it stands (2026-12-28)
+| piece | status | where |
 |---|---|---|
-| `st_ui_app` ==1 | `0x01d6dbd4` | **`0x01b6d8ec`** |
-| `st_ui_screen` ==0x1001 | `0x01d6dba0` | **`0x01b6d8bc`** |
-| memmode live-view | `0x03c5b1f4` ==0x18 | **`0x0355b18c` ==0x1a** (value differs!) |
-| `fw_ready` pb1 funnel | `0x964408` | **`0x872690`** |
+| RAM anchors (UI app/screen, memmode `0x1a`) | camera-confirmed | `src/g7_state.h`, `port/STATE-PORT.md` |
+| Live-LUT engine (hook, getter, register layout) | verified instruction-for-instruction | `port/LUT-ENGINE.md` |
+| M1 display + M2 key addresses | all mapped; key bits + OSD geometry camera-confirmed | `src/g7_addr.h`, `port/M1M2-FEASIBILITY.md` |
+| G7 build | builds; GX80-address scan clean; fits pools 3/4/11 | `developer/build_g7.sh`, `port/G7-BUILD-PLAN.md` |
+| Relocation | proven byte-identical against real links | `port/mkreloc.py`, `port/verify_reloc.py` |
+| Bootstrap ("starter") at `0x3c800` | emulated: 6 scenarios pass | `boot/g7boot.c`, `boot/emu_g7boot.py` |
+| Memory (pool budgets) | step 0 PASS: 113.5 / 60.2 / 24.6 KiB left vs margins 64 / 32 / 16 | `loader/MEMMAP.md`, `pools/` |
+| Loader definition | `loader/loader_g7.json`: `0x3c800`, read limit `0x2800` | `loader/` |
+| Installer wiring (P3) + loader install | **not done: the owner's steps** | `developer/INSTALLER.md` |
+| Hardware steps 1–6 | not started; each needs the owner's go-ahead | `HW-TEST-PLAN.md` |
 
-Wired: `developer/src/g7_state.h`, included by `fw.c` under `-DNOVA_G7` (`ST_MEMMODE_ADDR/LIVE`,
-`ST_PB1_FUNNEL`). `feat.c`'s card-write gate is switched too. `gx80_state.h` sections 1–5 are behind
-`ST_NO_GX80_ADDRS`. GX80 release builds (full + LUT_ONLY) are byte-identical; `fw.c`/`feat.c` compile clean
-with `-DNOVA_G7`. LUT-only stubs: `st_recording`→0, `st_card_present`→1, `st_rtc_get`→zero, exposure→0,
-touch→an empty record.
+**GX80 builds:** both release builds (full and `LUT_ONLY=1`) are byte-identical to before the port. All G7 values
+live in G7-only files (`src/g7_addr.h`, `src/g7_state.h`, `tools/g7recover/`), which port13/mkv13 skips.
 
-## G7 M1/M2 BUILD: READY FOR HARDWARE PRE-WORK (2026-12-27)
-`developer/build_g7.sh` builds and checks everything (scan, budgets, relocation proof, bootstrap emulation 20/20) and
-writes the card files `out/g7/GX80LDR.BIN` + `out/g7/NOVAG7.BIN`. Design: `port/G7-BUILD-PLAN.md`. Next:
-**`HW-TEST-PLAN.md`** (pre-work P1 bootstrap card log, P2 stage switch, P3 installer entries; then steps 0-6, each only
-with the owner's go-ahead).
-
-## M1/M2 FEASIBILITY: GO (2026-12-27), see `port/M1M2-FEASIBILITY.md`
-Owner's rule: only continue if M1 (HUD) and M2 (button selector) are achievable. No blocker found:
-- M2: key scan `0x2c8c8a`, hook site `0x2c9016`, key struct `0x01dbe4fc` (G7 key code differs; found via its helpers).
-- M1: swap funnel `0x872690` and its caller `0x869a86`, present `0x870ce4`, redraw `0x2def60`, plane-enable
-  `0x1b35a2` and the visibility applier near `0xd86c0`, plus ~10 more sites; RAM: SCRTAB `0x036c77dc`, TV block
-  `0x0350546c`, touch record `0x036ed8c0`, …
-- Memory: pool 3 (one 272.7 KiB free block, peak use ~12 KiB) → permanent ~128 KiB block via a gap bootstrap.
-- Camera-confirmed: key bits = GX80's except Fn2 (`0x20000`), dials at the same offsets; OSD planes
-  `0x04f48d00`/`0x05248d00`, 1024×768, stride 4096, 720 visible, `0xRRGGBBAA`, plus a second (EVF?) pair.
-- Open: a few RAM vars (shadow, vis cache, UI_MSG), the vis-applier internals, HUD gates.
-
-## 2026-12-27 camera session results
-- **Anchors CONFIRMED on the camera** (live-view screen): `0x01b6d8ec`=1, `0x01b6d8bc`=0x1001,
-  `0x0355b18c`=0x1a (`g7_state_live2.bin`, untracked).
-- **LUT register layout VERIFIED statically** (no longer inferred): getter `0xfd610` and hook site
-  `0xf0812` are instruction-identical; LUT-section writers GX80 `0xe6194`/`0xe6082` → G7 `0xf0164`/`0xf0052`
-  have 0 differing instructions, all immediates the same (sub-lattices `0x200…0xa70`, signature `+0xb70`);
-  section base `#0x14e4` is used at the same 5 sites; image stride `0x843` words. `lut3d.c` transfers unchanged.
-- **Load region for M0 found statically: `0x3c800` (moved from 0x3d000; own stack, LUT flags 0x07) in the gap `0x3c518..0x3f000`** (next to the loader blob,
-  same layout as the GX80's proven loader area; not written at startup, nothing points into it). The headless M0
-  prototype (`m0/`) ends at `0x3e868` (1.9 KiB spare); `loader_g7.json` regenerated for `0x3c800` with a
-  `0x2800` read limit. M1/M2 do not fit there: pools are fixed and fully assigned, and the kernel heap is 4 KiB.
-  Next is a live measurement of pool free space across modes (see MEMMAP.md "A bigger home"). Static validation only: this area can't be read in service mode. Details: `loader/MEMMAP.md`.
-- - **BLOCKER (confirmed): the program tail is REJECTED as load_addr** (live contents aren't the image; its reads hang at some times and not others: `loader/MEMMAP.md`). No validated G7 load region exists.
-- (earlier note) **the program tail is not proven safe.** In live view `0x7a2000..0x820000` reads all `0x00`
-  (the image and the earlier service-mode probe show `0xFF`), so the firmware writes it after boot. No
-  `load_addr` is validated. See `loader/MEMMAP.md` (2026-12-27 section).
-
-## NEXT STEP — confirm on camera (read-only, can't brick), then the G7 SDK wiring (anchor check DONE)
-Service mode (DISPLAY+AF/AE LOCK+RIGHT at power-on; USB `04da:2370`). `statefind.py` now defaults to the G7
-windows and checks the predictions:
+## Build
 ```
-cd developer/tools/g7recover
-python3 statefind.py --snapshot liveview --out g7_state_live2.bin   # live-view shooting screen
-python3 statefind.py --snapshot menu     --out g7_state_menu2.bin   # main menu
-python3 statefind.py --resolve g7_state_live2.bin g7_state_menu2.bin
+cd developer && STAGE=3 sh build_g7.sh     # 1 = Live LUT only, 2 = + HUD, 3 = + key selector (full)
 ```
-Expect three CONFIRMED lines. After that, the build: `-DNOVA_G7` has no `build.sh` switch yet, because
-`fw.c` includes `gx80.h` by name and the rest of fw.c's addresses still need porting (see below). A G7
-image built today would still carry GX80 hook addresses and **must not be flashed**.
+Output: `out/g7/stage<n>/GX80LDR.BIN` (the starter, for the loader) and `out/g7/stage<n>/NOVAG7.BIN` (NOVA).
 
-## Still outstanding beyond M0
-- `fw.c` M1/M2 addresses (above); `hud.c`/`disp.c` still hardcode GX80 `UI_APP`/`UI_SCREEN`/`SWAP_SITE` (port with M1)
-- G7 build switch: SDK as a drop-in for `gx80.h` + fw.c hook site `0xe6842`→`0xf0812`, getter `0xf7024`→`0xfd610`
-- `load_addr` unresolved — only program tail `0x7a2ef4..0x820000` (~500 KiB) confirmed safe
-  (`loader/MEMMAP.md`). `LUT_ONLY=1` build = 291 KiB file (fits); ~536 KiB incl. BSS (~36 KiB over,
-  from the 138 KiB `band` buffer — needs shrink). See `SLIM-BUILD.md`.
-- First flash: brick-risk — needs `load_addr` + installer G7 entries in `targets.json` + **explicit user go-ahead**.
+The script stops at the first failure. Checks, in order:
+1. GX80-address scan
+2. pool budgets
+3. relocation, plus its proof (relink at three realistic pool addresses)
+4. starter scan
+5. starter emulation (needs `pip install --user unicorn`)
+
+## Memory layout on the G7
+| block | size | home |
+|---|---|---|
+| starter | 2,080 B | the static gap at `0x3c800` (below the loader blob at `0x3f000`) |
+| hook veneers | 32 × 8 B | `0x3ef00` |
+| NOVA main | 164 KiB | µITRON pool 3 |
+| `.far` buffers | 61.6 KiB | pool 4 |
+| `.farscratch` (band / `.cube` scratch) | 56.3 KiB | pool 11 |
+
+Not usable for NOVA: the program tail, the `0x55000` gap, and fixed RAM regions in general. See `loader/MEMMAP.md`.
+
+## Next steps
+1. **Owner:** P3, wire `loader/loader_g7.json` into the installer. Confirm the stock-firmware reflash
+   (`G7___V22.bin`) works.
+2. **Owner, with go-ahead:** HW step 1, the loader install with no NOVA files on the card. This is the only step with
+   brick risk.
+3. **Steps 2–6** (`HW-TEST-PLAN.md`):
+   - starter alone, then a corrupted file
+   - stage 1 Live LUT
+   - stage 2 HUD
+   - stage 3 key selector
+   - soak test
+
+   Watch pool 11 with NOVA loaded (`poolscan.py --watch`).
+
+## Known limits of the first G7 build
+- English only
+- no Photo Style base under card LUTs (pstyle not ported)
+- no touch
+- no camera-menu integration
+- HUD layout fixed (live view, 4:3, LCD only; the EVF surface isn't handled)
+- NOVA's own menu isn't included
+
+## Camera access notes
+- **Service mode:** hold DISPLAY + AF/AE LOCK + RIGHT at power-on; USB `04da:2370`.
+- **Reads below `0x4c0000` can hang the service dispatcher.** Nothing is written; a battery pull with USB unplugged
+  clears it, and the USB device number changes after a real power cycle.
+- **Readable:** `0x1b…`, `0x27…`–`0x28…` (pools), `0x35…`–`0x36…`, OSD planes.
 
 ## Key files
-- toolkit: `developer/tools/g7recover/` — `statefind.py`, `ramdump.py`, `match_gx80.py`, `write_probe.py`, `keyfind.py`, `fwdecrypt.py`
-- port docs: `port/FW-ADDR-MAP.md`, `port/STATE-PORT.md`, `port/LUT-ENGINE.md`, `port/g7_symbols.tsv`, `port/g7dis.py`
-- build: `developer/sdk/g7.h`, `g7_fwid.h`; `developer/build.sh` (`LUT_ONLY=1` branch); `src/fw.c` picks `g7_state.h` / `gx80_state.h` by `NOVA_G7`
-- loader/memory: `loader/MEMMAP.md`, `SLIM-BUILD.md`, `GATE3-SCOPE.md`
-
-All work committed on `g7-port`.
+- **Toolkit** (`developer/tools/g7recover/`):
+  - `statefind.py`
+  - `poolscan.py`
+  - `keywatch.py`
+  - `ramdump.py`
+  - `match_gx80.py`
+  - `port/` (matchers, scan, assets, relocation)
+  - `boot/` (starter + emulation)
+  - `m0/` (sizing prototype)
+- **Port docs:**
+  - `port/G7-BUILD-PLAN.md`
+  - `port/M1M2-FEASIBILITY.md`
+  - `port/STATE-PORT.md`
+  - `port/LUT-ENGINE.md`
+  - `port/FW-ADDR-MAP.md` (pre-session address ladder, superseded by `g7_addr.h`)
+  - `loader/MEMMAP.md`
+  - `HW-TEST-PLAN.md`
+- **Sources:**
+  - `developer/src/g7_addr.h`
+  - `src/g7_state.h`
+  - `src/g7_stubs.c`
+  - `developer/sdk/g7.h`
+  - `sdk/g7_fwid.h`
+  - `sdk_g7/gx80.h`
+  - `nova_g7.ld`
