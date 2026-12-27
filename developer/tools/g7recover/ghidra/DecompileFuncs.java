@@ -28,6 +28,10 @@ public class DecompileFuncs extends GhidraScript {
         for (String a : args) {
             Address addr = toAddr(Long.decode(a).longValue());
             Function f = currentProgram.getFunctionManager().getFunctionContaining(addr);
+            if (f == null) {   // Ghidra missed it: disassemble (Thumb) + create a function so we can decompile
+                try { disassemble(addr); } catch (Exception e) {}
+                try { f = createFunction(addr, null); } catch (Exception e) {}
+            }
             println("\n==== decompile " + a + " (" + (f != null ? f.getName() : "?") + ") ====");
             if (f == null) { println("  no function"); continue; }
             DecompileResults r = dec.decompileFunction(f, 60, monitor);

@@ -29,7 +29,7 @@ public class CallersOf extends GhidraScript {
             if (f == null) continue;
             int n = 0;
             Iterator<Function> it = f.getCallingFunctions(monitor).iterator();
-            while (it.hasNext() && n < 3) {
+            while (it.hasNext() && n < 14) {
                 Function cf = it.next();
                 println("\n----- caller " + cf.getEntryPoint() + " " + cf.getName() + " -----");
                 println(c(cf, 1700));
