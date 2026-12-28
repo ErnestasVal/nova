@@ -3,6 +3,27 @@
 Continuation handoff. Goal this session: fix the stage-2 HUD showing **no text** ("just a background with a
 yellow dot, then a green circle with a check mark, then back to the yellow dot which doesn't disappear").
 
+## RESOLVED (Windows session, 2026-12-28) -- text confirmed on the camera
+
+Probe #5 (after `feat_boot_apply`) wrote `k=0005 hud=1 lut=01 nluts=02 look=0000 tlen=00 t=[] ln=[V-Log L V-Gamut]`:
+the LUT force took and the LUT name is populated, yet even the boot-chip string (`s_cat(b, tr("NOVA"))`) was empty.
+**Root cause: `src/lut_only.c` stubbed `s_cat` (and `fmt_int`) as `int s_cat(){ return 0; }`**, so every run-time string
+was empty. It also stubbed eight *variables* (`ui_lut_strength`, `og_uv`, `menu_touch_on`, `ucam_hud_on`,
+`c24_fix_extra`, `c24_fix_path/c24_fixed`, `g9_fn_hold_mask`) as functions, so feat.c read and wrote code bytes.
+All are now real code / data. The "next step" sections below are superseded; the proven-correct list still holds.
+Text confirmed on the camera (2026-12-28).
+
+**Chip placement (confirmed on the camera, final position (80, 68)).** The chip was cut off (186 px needed, 176 px slot) and off
+centre; at a fixed (8, 232) it disappeared. A dump of the displayed OSD showed why: the G7 draws thin full-height vertical lines
+at x ~39 and ~681 (edges of the picture area), so nothing at x 8 is ever free and the ownership guard hid the chip. Now the element
+is only as wide as its text and `chip_scan` (`hud.c`) takes the highest empty place at x 8 or x 80 (y 48..300, 4 px gap) from
+the displayed pixels, keeps it, and rescans after 600 ms of yielding (`chip_unblock`). The boot chip stays at top centre. The LUT
+chip stays on screen by design (active look, `cfg.hud`). The GX80 box table in `hud.c` (`NB_INFO`) does not match the G7.
+
+The text / OSD probes (`GTXT.TXT`, `CHIPR.RAW`, `HUD.TXT`, `OSD4.RAW`) are REMOVED; the `BRUP=1` tracer stays (off by default).
+Windows build: LLVM (`winget install LLVM.LLVM`) + `pip install unicorn`, both on PATH in Git Bash, then `build_g7.sh` as is.
+Everything below is history. Next: stage 3 (key selector), see "Open items".
+
 ## TL;DR — the glyph engine was never broken
 
 Hours of static analysis + four hardware probes proved the text-rendering path is **100% correct**. The symptom

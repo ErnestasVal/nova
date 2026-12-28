@@ -307,7 +307,15 @@ static const box NB_GAUGE = { 232, 216, 256, 48 };   /* level gauge around the i
 typedef struct { short x, y; } pos;
 static const pos C_AUDIO_MOVIE[] = { { 208, 404 }, { 608, 224 } };
 static const pos C_AUDIO_PHOTO[] = { { 608, 224 }, { 208, 404 } };
+#ifdef NOVA_G7                     /* G7: chip_scan() finds the place on the screen; this is only the last resort */
+static const pos C_CHIP_INFO[]   = { { 8, 232 }, { 208, 120 } };
+#define CHIP_BLOCKED_MS 600
+#define CHIP_TOP  48               /* scan range (y): from just below the top icon row down to the bottom-left icons */
+#define CHIP_LOW  300
+#define CHIP_GAP  4                /* empty rows / columns wanted around the chip */
+#else
 static const pos C_CHIP_INFO[]   = { { 208, 120 }, { 208, 224 } };
+#endif
 static const pos C_CHIP_NOINFO[] = { { 208,   8 }, { 208, 120 } };
 static const pos C_SCOPE[]       = { { 384, 116 }, { 384,   8 }, { 208, 224 } };
 
@@ -380,19 +388,55 @@ static int free_at(hud_elem *self, int x, int y, int w, int h)
     for (int i = 0; i < n_elem; i++) if (&E[i] != self && E[i].placed && E[i].slot != HUD_SLOT_FIXED && overlap(x, y, w, h, E[i].x, E[i].y, E[i].w, E[i].h)) return 0;
     return 1;
 }
+#ifdef NOVA_G7
+/* The box table above is the GX80's and the G7 draws elsewhere, so the chip looks at the displayed pixels instead: the highest
+ * empty place at the left edge, or right of the left icon column. The place is then kept (menus etc. must not make the chip
+ * wander) until firmware pixels cover it for CHIP_BLOCKED_MS (chip_unblock). */
+static int chip_move;
+static int chip_scan(hud_elem *e)
+{
+    static const short X[2] = { 8, 80 };
+    u32 fb = osd_front(); if (!fb) return 0;
+    for (int y = CHIP_TOP; y <= CHIP_LOW; y += 4) for (int i = 0; i < 2; i++) {
+        int zero; if (X[i] + e->w + CHIP_GAP > SCR_W) continue;
+        rect_hash(fb, X[i] - CHIP_GAP, y - CHIP_GAP, e->w + 2 * CHIP_GAP, e->h + 2 * CHIP_GAP, &zero);
+        if (zero) { e->x = X[i]; e->y = y; return 1; }
+    }
+    return 0;
+}
+/* the chip has yielded to firmware pixels for CHIP_BLOCKED_MS: look for another place */
+static void chip_unblock(u32 now)
+{
+    static u32 since; static int on;
+    for (int i = 0; i < n_elem; i++) { hud_elem *e = &E[i]; if (e->slot != HUD_SLOT_CHIP) continue;
+        if (!e->want || !e->placed || !e->n_yield || now - e->yield_until + 250 >= 300 || hidden_reason_now()) { on = 0; return; }
+        if (!on) { on = 1; since = now; return; }
+        if (now - since < CHIP_BLOCKED_MS) return;
+        on = 0; int x = e->x, y = e->y; chip_move = 1; hud_layout(); chip_move = 0;
+        if (e->x != x || e->y != y) e->yield_until = now;
+        return; }
+}
+#endif
 int hud_rect_free(int x, int y, int w, int h) { nbn = hud_native_boxes(nb, 32); return free_at(0, x, y, w, h); }
 int hud_layout(void)
 {
     int st = hud_style(), placed = 0;
     nbn = hud_native_boxes(nb, 32);
+#ifdef NOVA_G7
+    for (int i = 0; i < n_elem; i++) if (E[i].slot != HUD_SLOT_FIXED && (E[i].slot != HUD_SLOT_CHIP || chip_move)) E[i].placed = 0;
+#else
     for (int i = 0; i < n_elem; i++) if (E[i].slot != HUD_SLOT_FIXED) E[i].placed = 0;
+#endif
     for (int i = 0; i < n_elem; i++) {
         hud_elem *e = &E[i];
         if (e->slot == HUD_SLOT_FIXED) { placed += e->placed; continue; }
+#ifdef NOVA_G7
+        if (e->slot == HUD_SLOT_CHIP && (e->placed || chip_scan(e))) { e->placed = 1; placed++; continue; }
+#endif
         const pos *c = 0; int nc = 0, fx = -1, fy = -1;
         switch (e->slot) {
         case HUD_SLOT_AUDIO: if (st & HUD_ST_MOVIE) { c = C_AUDIO_MOVIE; nc = 2; } else { c = C_AUDIO_PHOTO; nc = 2; } break;
-        case HUD_SLOT_CHIP:  if (st & HUD_ST_INFO_OFF) { c = C_CHIP_NOINFO; nc = 2; } else { c = C_CHIP_INFO; nc = 2; } break;
+        case HUD_SLOT_CHIP:  if (st & HUD_ST_INFO_OFF) { c = C_CHIP_NOINFO; nc = 2; } else { c = C_CHIP_INFO; nc = (int)(sizeof C_CHIP_INFO / sizeof C_CHIP_INFO[0]); } break;
         case HUD_SLOT_SCOPE: c = C_SCOPE; nc = 3; break;
         case HUD_SLOT_FRAME_T: fx = 0; fy = 0; break;                    /* the firmware never draws in the 0..7 px margin (safe area 8..712 x 8..472) */
         case HUD_SLOT_FRAME_B: fx = 0; fy = SCR_H - e->h; break;
@@ -486,6 +530,9 @@ void hud_tick(u32 now)
         }
         task_write(e, now);
     }
+#ifdef NOVA_G7
+    chip_unblock(now);
+#endif
 }
 
 int hud_install(void)

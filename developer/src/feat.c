@@ -1414,35 +1414,6 @@ void feat_boot_apply(void)
 }
 #if defined(NOVA_G7) && defined(NOVA_G7_BRUP)
 extern void g7_brup(char c);
-/* G7 text-path self-test (boot thread: fs_write works here). Draws "NOVA" into a scratch sprite with the real glyph
- * path and reports the runtime font values + whether any pixel was written, to a:\GTXT.TXT. If nz>0 the glyph engine
- * works and the HUD-text gap is downstream (task context / compositing); if nz==0 the font read itself is the fault. */
-static char *g7_hx(char *p, unsigned v, int nyb) { for (int i = (nyb - 1) * 4; i >= 0; i -= 4) { unsigned d = (v >> i) & 15; *p++ = (char)(d < 10 ? '0' + d : 'a' + d - 10); } return p; }
-static char *g7_ps(char *p, const char *s) { while (*s) *p++ = *s++; return p; }
-void feat_draw_chip(int w, int h, const char *b, int kind);
-int feat_chip_text(char *b);
-static u32 g7_chipbuf[176 * 28];
-void g7_txtprobe(void)
-{
-    /* Exercise the REAL text pipeline (feat_chip_text -> tr/lut_name), render the chip the HUD would show, and dump the
-     * state so we see whether the runtime string is empty (the suspected cause). ARGB buffer (no g_to_osd here). */
-    char t[80]; int k = feat_chip_text(t);
-    g_target(g7_chipbuf, 0, 0, 176, 28, 176);
-    feat_draw_chip(176, 28, t, k);
-    p_file_write("a:\\CHIPR.RAW", g7_chipbuf, sizeof g7_chipbuf);
-    char out[200], *p = out;
-    p = g7_ps(p, "k="); p = g7_hx(p, (unsigned)k, 4);
-    p = g7_ps(p, " hud="); p = g7_hx(p, (unsigned)cfg.hud, 1);
-    p = g7_ps(p, " lut="); p = g7_hx(p, (unsigned)cfg.lut, 2);
-    p = g7_ps(p, " nluts="); p = g7_hx(p, (unsigned)n_luts, 2);
-    p = g7_ps(p, " look="); p = g7_hx(p, (unsigned)cfg.look, 4);
-    p = g7_ps(p, " tlen="); { int tl = 0; while (t[tl]) tl++; p = g7_hx(p, (unsigned)tl, 2); }
-    p = g7_ps(p, " t=["); for (int i = 0; i < 40 && t[i]; i++) *p++ = (char)(t[i] >= 32 && t[i] < 127 ? t[i] : '.'); *p++ = ']';
-    if (cfg.lut > 0 && cfg.lut <= n_luts) { p = g7_ps(p, " ln=["); const char *ln = lut_name[cfg.lut - 1];
-        for (int i = 0; i < 24 && ln[i]; i++) *p++ = (char)(ln[i] >= 32 && ln[i] < 127 ? ln[i] : '.'); *p++ = ']'; }
-    *p++ = '\n';
-    p_file_write("a:\\GTXT.TXT", out, (u32)(p - out));
-}
 #else
 #define g7_brup(c) ((void)0)
 #endif

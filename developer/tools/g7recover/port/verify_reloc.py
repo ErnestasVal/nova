@@ -6,6 +6,7 @@ same objects with ld.lld at those bases for real, and require the two main image
 """
 import os
 import struct
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -42,7 +43,7 @@ def real_link(outdir, mb, fb, sb):
         lds = os.path.join(t, "v.ld"); elf = os.path.join(t, "v.elf")
         open(lds, "w").write(ld)
         objs = sorted(os.path.join(outdir, "obj", f) for f in os.listdir(os.path.join(outdir, "obj")) if f.endswith(".o"))
-        subprocess.run(["ld.lld", "-T", lds, "--gc-sections", *objs, "-o", elf], check=True)
+        subprocess.run([shutil.which("ld.lld") or "ld.lld", "-T", lds, "--gc-sections", *objs, "-o", elf], check=True)
         d, secs = mkreloc.elf(elf)
         out = {}
         for s in secs:

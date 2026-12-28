@@ -557,9 +557,6 @@ static void nova_bringup(int first)
     g7_brup('5');                                                        /* after the second boot_pump */
     nova_boot.stage = NB_RUNNING; nova_boot.t_running = sys_ticks();
     if (first) feat_boot_apply();                                        /* settings from NOVA.CFG; installs the image-engine (LUT) hook */
-#if defined(NOVA_G7) && defined(NOVA_G7_BRUP)
-    if (first) { extern void g7_txtprobe(void); g7_txtprobe(); }          /* text-path probe AFTER the LUT force -> a:\GTXT.TXT (boot thread) */
-#endif
     g7_brup('6');                                                        /* after feat_boot_apply (image hook installed) */
     boot_progress(3); boot_led(NB_RUNNING);                             /* done: "NOVA ready" chip, LED on for 0.6 s */
     g7_brup('7');

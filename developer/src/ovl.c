@@ -16,8 +16,14 @@
 #include "feat.h"
 #include "menu.h"
 #include "gfx.h"
+#include "assets.h"
 u32 *nova_band(u32 *len);                  /* fw.c: the raw band buffer (138 KiB) */
+#define CHIP_BOOT_W 176                      /* the start-up chip (top centre) */
+#ifdef NOVA_G7
+#define CHIP_W 224                           /* G7: the widest chip ("LUT " + a 19-character name); the element is cut to the text (chip_fit) */
+#else
 #define CHIP_W 176                           /* the HUD's CHIP slot (<= 176 wide: the scope's first place starts at x 384) */
+#endif
 #define CHIP_H 28
 #define NREC 18
 #define NGUIDE 20
@@ -33,7 +39,7 @@ static char chip_txt[80]; static int chip_kind, chip_fixed;
 /* b19: the start-up chip (kinds 5/6) sits at TOP CENTRE, just below the camera's top icon row (P / STD / flash / MP4 /
  * 4:3 L / RAW / AFS / metering / battery, y 8..40): x (720-176)/2 = 272, y 48..76. Notes and the look go back to the
  * chip slot (hud_layout's free place) afterwards. */
-#define CHIP_BOOT_X ((SCR_W - CHIP_W) / 2)
+#define CHIP_BOOT_X ((SCR_W - CHIP_BOOT_W) / 2)
 #define CHIP_BOOT_Y 48
 int hud_layout(void);
 static int g_key = -1;
@@ -44,6 +50,10 @@ static void draw_end(u32 *px, int w, int h) { g_to_osd(px, w, h, w); ovl_counts[
 static void d_chip(hud_elem *e, u32 *px, int w, int h, void *u) { (void)e; (void)u; draw_begin(px, w, h); feat_draw_chip(w, h, chip_txt, chip_kind); draw_end(px, w, h); }
 static u32 osd(u32 c) { u32 a = c >> 24; return a ? (c << 8) | a : 0; }
 
+#ifdef NOVA_G7
+/* element width = what feat_draw_chip draws: transparent padding over a firmware icon would make the whole chip yield */
+static int chip_fit(const char *t) { int w = (g_text_w(&F_SMALL, t) + 36 + 3) & ~3; return w > CHIP_W ? CHIP_W : w; }
+#endif
 static void setup(void)
 {
     e_chip = hud_add(1, HUD_SLOT_CHIP, CHIP_W, CHIP_H, spr_chip, 0, d_chip, 0);
@@ -148,9 +158,17 @@ void ovl_tick(u32 now)
     if (!ready || !hud_installed()) { if (!want_any || !ovl_init()) return; }
     /* chip */
     int same = k == chip_kind; for (int i = 0; same && (t[i] || chip_txt[i]); i++) if (t[i] != chip_txt[i]) same = 0;
-    if (!same) { for (int i = 0; i < 80; i++) { chip_txt[i] = t[i]; if (!t[i]) break; } chip_kind = k; hud_invalidate(e_chip); }
+    if (!same) { for (int i = 0; i < 80; i++) { chip_txt[i] = t[i]; if (!t[i]) break; } chip_kind = k; hud_invalidate(e_chip);
+#ifdef NOVA_G7
+        if (k && (k & 0xff) < 5 && !chip_fixed) { u32 irq; hud_lock(&irq); e_chip->w = chip_fit(t); hud_unlock(irq); hud_layout(); }
+#endif
+    }
     { int boot = (k & 0xff) == 5 || (k & 0xff) == 6;
       if (boot != chip_fixed) { u32 irq; hud_lock(&irq);
+#ifdef NOVA_G7
+          e_chip->w = boot || !k ? CHIP_BOOT_W : chip_fit(t);            /* redrawn below: the text changed too */
+          hud_invalidate(e_chip);
+#endif
           if (boot) { e_chip->slot = HUD_SLOT_FIXED; hud_place(e_chip, CHIP_BOOT_X, CHIP_BOOT_Y); }
           else { e_chip->slot = HUD_SLOT_CHIP; e_chip->placed = 0; }
           hud_unlock(irq); chip_fixed = boot; if (!boot) hud_layout(); } }
