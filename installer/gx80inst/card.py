@@ -47,7 +47,9 @@ def plan_files(t: Targets, prof: dict, purpose: str) -> tuple[list, list]:
         name = prof["restore_package"] if purpose == "restore" else purpose.split(":", 1)[1]
         p = prof["packages"][name]
         writes.append((prof["card_name"], f"package '{name}'", package_path(prof, name), p["sha256"], name))
-        if purpose != "restore" and p["result_state"] == "installed":
+        # The SD-loader test file is written only for a body that has one; a read-constrained body (G7) confirms the
+        # loader from the card (G7BOOT.LOG) instead, so it has no test_payload and gets only the firmware package.
+        if purpose != "restore" and p["result_state"] == "installed" and prof.get("test_payload"):
             writes.append((LOADER_FILE, "test payload (loader/payload_a.bin)", test_payload(prof),
                            prof["test_payload"]["sha256"], None))
     elif purpose == "loader-test":      # repair: only the test file the camera's SD loader runs at power-on
@@ -403,7 +405,7 @@ def prepare(t: Targets, prof: dict, card: Path, purpose: str, ui, dry_run: bool 
             verify_package(t, prof, pkg)
 
     # what to move out of the card root into GX80HOLD/<stamp>/
-    tp_sha = prof["test_payload"]["sha256"]
+    tp_sha = prof.get("test_payload", {}).get("sha256")   # a read-constrained body (G7) has no SD-loader test file
     holds = []
     for f in root_files(card):
         up = f.name.upper()

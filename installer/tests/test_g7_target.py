@@ -152,6 +152,30 @@ class TestInstallG7DryRun(unittest.TestCase):
         self.assertNotIn("calibration area (service area", out)  # GX80 backup() never ran
 
 
+class TestG7CardPrepare(unittest.TestCase):
+    def test_prepare_dry_run_no_test_payload_keyerror(self):
+        import tempfile
+        from unittest import mock
+        from gx80inst import card as cardmod
+        t = g7_targets()
+        prof = g7_profile(t)
+
+        class UI:
+            def say(self, *a, **k): pass
+            def title(self, *a, **k): pass
+
+        with tempfile.TemporaryDirectory() as d:
+            cardp = Path(d) / "card"
+            (cardp / "DCIM").mkdir(parents=True)
+            pkg = Path(d) / "pkg.bin"
+            pkg.write_bytes(b"x" * 4096)
+            with mock.patch("gx80inst.card.package_path", lambda prof, name: pkg), \
+                    mock.patch("gx80inst.card.verify_package", lambda *a, **k: {}):
+                # the G7 profile has no test_payload: prepare() must not KeyError (regression)
+                cardmod.prepare(t, prof, cardp, "flash:key", UI(), dry_run=True)
+                cardmod.prepare(t, prof, cardp, "flash:loader6", UI(), dry_run=True)
+
+
 class StubUI:
     """Minimal UI with a `screen` method (so Flow._modern() is true) that returns a canned reply and records it."""
     def __init__(self, reply):
