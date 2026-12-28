@@ -531,23 +531,35 @@ static int key_hook_site_ok(void) { return p_peek32(KEY_SITE) == KEY_SITE_ORIG; 
 int nova_running(void) { return nova_boot.stage >= NB_RUNNING && nova_boot.stage < NB_SKIPPED; }
 int feat_boot_chip_pending(void);
 static void boot_pump(void) { if (feat_boot_chip_pending()) {   /* b19: also before the HUD composes (installs it) */ for (int i = 0; i < 3; i++) { ovl_tick(sys_ticks()); boot_led_tick(sys_ticks()); dly_tsk(30); } } }   /* let the GUI task present a frame of the chip */
+#if defined(NOVA_G7) && defined(NOVA_G7_BRUP)
+void g7_brup(char c) { p_file_write("a:\\BRUP.TXT", &c, 1); }   /* G7 bring-up crash tracer: last char = furthest step (shared with feat.c) */
+#else
+#define g7_brup(c) ((void)0)
+#endif
 static void nova_bringup(int first)
 {
     nova_boot.stage = NB_INIT; nova_boot.t_init = sys_ticks(); boot_led(NB_INIT);
-    if (first) { g_init(band); g_band(band, 0, BAND_H); feat_init(); pages_init(); }
+    g7_brup('1');
+    if (first) { g_init(band); g7_brup('a'); g_band(band, 0, BAND_H); g7_brup('b'); feat_init(); g7_brup('c'); pages_init(); }
+    g7_brup('2');                                                        /* after graphics/feat/pages init (a=g_init b=g_band c=feat_init done) */
     boot_progress(1); boot_pump();                                       /* the start-up chip appears (settings are known now) */
+    g7_brup('3');                                                        /* after the start-up chip (HUD/ovl present) */
     q_head = q_tail = 0; S.open = 0; S.heartbeat = 0; menu_close();
     nova_block_flip = 0; inject_mask = 0; wait_release = 0; hold_scans = 0; replay_scans = 0; combo_fired = 0;   /* nothing stale after a warm restart */
     hud_suspend(0); hud_recheck(); disp_reset();                        /* night 4: a warm restart never leaves the screen frozen */
+    g7_brup('4');                                                        /* after hud_recheck / disp_reset (display ownership) */
     if (!first) { extern void can_lease_forget(void); lease_forget(); can_lease_forget(); }
 #if !defined(NOVA_G7) || NOVA_G7_STAGE >= 3                             /* G7 hardware stages 1-2: no key hook yet */
     if (key_hook_site_ok()) S.hook_ok = (u32)install_key_hook();        /* original bytes checked (also after a warm restart) */
     else if (!first && (p_peek16(KEY_SITE) & 0xf800) == 0xf000) S.hook_ok = 1;   /* our own bl survived a warm restart */
 #endif
     boot_progress(2); boot_pump();
+    g7_brup('5');                                                        /* after the second boot_pump */
     nova_boot.stage = NB_RUNNING; nova_boot.t_running = sys_ticks();
-    if (first) feat_boot_apply();                                        /* settings from NOVA.CFG (feat.c: what is and is not re-applied) */
+    if (first) feat_boot_apply();                                        /* settings from NOVA.CFG; installs the image-engine (LUT) hook */
+    g7_brup('6');                                                        /* after feat_boot_apply (image hook installed) */
     boot_progress(3); boot_led(NB_RUNNING);                             /* done: "NOVA ready" chip, LED on for 0.6 s */
+    g7_brup('7');
 }
 static void nova_task(u32 exinf)
 {

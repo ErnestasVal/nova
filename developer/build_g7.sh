@@ -9,6 +9,7 @@ cd "$(dirname "$0")"
 STAGE=${STAGE:-3}                                    # HW-TEST-PLAN.md: 1 Live LUT, 2 + HUD, 3 + key selector (full)
 OUT=out/g7/stage$STAGE; mkdir -p "$OUT"
 CF="--target=armv7a-none-eabi -mthumb -mcpu=cortex-a7 -mfloat-abi=soft -O3 -ffreestanding -fno-builtin -nostdlib -fno-pic -mno-movt -mno-unaligned-access -ffunction-sections -fdata-sections -Isdk_g7 -Isdk -Isrc -Wall -Wno-misleading-indentation -Wno-parentheses -Wno-unused-function -DNOVA_FW=22 -DNOVA_LUT_ONLY -DNOVA_G7 -DNOVA_G7_STAGE=$STAGE"
+BRUP=${BRUP:-0}; [ "$BRUP" = 1 ] && CF="$CF -DNOVA_G7_BRUP" && echo "G7 NOVA: bring-up tracer ON (writes a:\\BRUP.TXT, last char = furthest nova_bringup step)"
 # the LUT_ONLY module set without native.c / pstyle.c (GX80-only firmware integration), plus their G7 stubs
 LIST="fw gfx feat looks lut3d cube ui filmdb hud disp ovl lutc i18n lut_only g7_stubs"   # assets: G7 subset below
 T=$(mktemp -d -p .)

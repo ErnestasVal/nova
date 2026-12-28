@@ -675,9 +675,15 @@ static void luts_scan_card(void)
             lut_group[n_luts] = LUT_GROUP_CARD; user_lut_no[n_luts - first_gx3] = (u8)i; n_luts++; }
         p_fclose();
     }
+    first_cube = n_luts;
+#ifdef NOVA_G7
+    n_cubes = 0;    /* G7: cube_list() calls unported GX80 directory addresses (fs_is_dir 0x2da914, one_find); card
+                       \LUTS\*.cube enumeration is deferred until those are ported. Built-in + .GX3 LUTs still work. */
+#else
     u32 wl; void *cube_work = p_scratch(&wl);                           /* the renderer's band buffer: free between frames */
-    first_cube = n_luts; n_cubes = cube_list(cube_names, MAXCUBE, cube_work, wl); if (n_cubes < 0) n_cubes = 0;
+    n_cubes = cube_list(cube_names, MAXCUBE, cube_work, wl); if (n_cubes < 0) n_cubes = 0;
     for (int i = 0; i < n_cubes && n_luts < MAXLUT; i++) { cube_display_name(lut_name[n_luts], cube_names[i]); lut_group[n_luts] = LUT_GROUP_CARD; n_luts++; }
+#endif
 }
 static void luts_rescan_card(void)                /* keeps a selected card LUT only if the same name is still there */
 {
@@ -1404,7 +1410,13 @@ void feat_boot_apply(void)
       if (n) { s_cat(p, tr(": not restored (camera not set for it)")); feat_note(boot_note, 5000); } }
     if (cfg_load_result < 0) feat_note(tr("NOVA.CFG damaged: defaults used"), 4000);
 }
-void feat_init(void) { feat_defaults(); luts_scan(); user_looks_scan(); feat_load(); i18n_init(); ucam_init(); }
+#if defined(NOVA_G7) && defined(NOVA_G7_BRUP)
+extern void g7_brup(char c);
+#else
+#define g7_brup(c) ((void)0)
+#endif
+/* traced (BRUP): b=feat_defaults crashed, d=luts_scan, e=user_looks_scan, f=feat_load, g=i18n_init, h=past init */
+void feat_init(void) { feat_defaults(); g7_brup('d'); luts_scan(); g7_brup('e'); user_looks_scan(); g7_brup('f'); feat_load(); g7_brup('g'); i18n_init(); g7_brup('h'); ucam_init(); }
 /* b26: menu freezes on the camera (b25). Longest time each step of NOVA's loop took, with the menu open / closed, for USB
  * reads: nova_step_max[id] (ms), nova_step_open[id] = same while a menu was open. ids: 0 render (fw.c), 1 NOVA.CFG
  * autosave, 2 camera-settings auto-save, 3 .cube conversion, 4 card LUT rescan, 5 24p fixer, 6 webcam poll (fw.c),
