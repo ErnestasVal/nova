@@ -60,7 +60,12 @@ int s_cat(){ return 0; }
 int sscan_off(){ return 0; }
 int sscan_poll(){ return 0; }
 int sscan_set(){ return 0; }
-char T[64];
+/* The theme T is defined in menu.c (dropped in LUT_ONLY). It MUST have real colours here, or T.text = 0 makes every
+ * HUD/chip text transparent (the chip's explicit background still shows -> "overlay but no text" on the G7). Values =
+ * menu.c's default theme; layout matches `theme` in menu.h (the linker binds by symbol name, so no header needed). */
+struct lut_theme { unsigned bg, rail, row, row_sel, text, dim, accent, accent_text, warn, ok, line; };
+struct lut_theme T = { 0xf6101013u, 0xff18181cu, 0xff1e1e23u, 0xff303038u, 0xfff2f2f5u, 0xff9696a0u,
+                       0xffffc400u, 0xff141000u, 0xffff7a45u, 0xff5fd38du, 0xff3a3a42u };
 int theme2_apply(){ return 0; }
 int theme2_flags(){ return 0; }
 int theme2_font_state(){ return 0; }
