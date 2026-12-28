@@ -107,6 +107,10 @@ class Flow:
         GX80, so the automatic bar-code check that follows at each update gate is unchanged."""
         if (d.profile or {}).get("read_mode") != "usb_high_only" or d.battery_ok:
             return
+        if self.dry_run:                     # simulation: don't block (a real text run defaults to "not confirmed")
+            self.ui.say("  [dry-run] would ask the owner to confirm the battery is fully charged")
+            d.battery_ok = True
+            return
         if self._modern():
             ok = self.ui.screen(
                 key="battery-confirm", icon="battery", style="warn", headline="Is the battery fully charged?",
@@ -457,6 +461,8 @@ class Flow:
             self.result_line = "NOT DONE: this camera cannot be used (see PROBLEM above). Nothing was changed."
             return d.exit_code
         prof = d.profile
+        if prof.get("read_mode") == "usb_high_only":        # G7: low RAM unreadable -> KEY-block + card-side flow
+            return self.install_g7(d, prof)
         installed_start = d.state == "installed"
         if installed_start:
             self.ui.say("The project firmware is already installed on this camera. Nothing will be written to its "
@@ -529,6 +535,49 @@ class Flow:
                             + ("remove the region/video restrictions (REGION-UNLOCK.md), then " if restricted else "")
                             + ("NOVA " + self.nova_zip.name + " is on the card. " if self.nova_zip else
                                "put the NOVA files on the card (guide, 'After installing'). "))
+        return EXIT_OK
+
+    def install_g7(self, d: Decision, prof: dict) -> int:
+        """Install on a read-constrained body (DMC-G7). Its service dispatcher hangs on reads below 0x4c0000, so:
+        state is the KEY block only (0x622bc6, the verify pubkey); there is no calibration backup (0x49000
+        unreachable); after the loader update USB still reads `keyed` (the loader isn't USB-visible), so the loader
+        is confirmed card-side via G7BOOT.LOG; and NOVA is not auto-staged (the owner stages it per test step with
+        g7card.py). The firmware flashes are the camera's own updater, as on the GX80."""
+        if d.state not in ("stock", "keyed"):
+            self.ui.say(f"STOP: the camera is in a state the installer does not know ({STATE_TEXT.get(d.state, d.state)}). "
+                        "Nothing was changed.")
+            return self._stop(EXIT_VERIFY, "the camera is in an unknown state")
+        todo = ([("key", "stock")] if d.state == "stock" else []) + [("loader6", "keyed")]
+        self.phase_names = ["Connect", "Prepare"] + [f"Update {k}" for k in range(1, len(todo) + 1)] + ["Verify"]
+        self.steps_total = 1 + 2 * len(todo) + 1
+        self._phase(0)
+        self.ui.say("This camera (DMC-G7) does not expose its low memory over USB, so the installer checks it by its "
+                    "signature-key block and confirms the SD loader from the card afterwards. It does not read the "
+                    "calibration area (not reachable on this body) and does not put NOVA on the card - stage NOVA per "
+                    "test step with g7card.py (see developer/tools/g7recover/HW-TEST-PLAN.md).")
+        for i, (name, before_state) in enumerate(todo, 1):
+            if not self.demo:
+                if not package_path(prof, name).is_file():
+                    self.build_missing(prof, name)
+                verify_package(self.t, prof, name)
+            self.flash(prof, name, before_state, i, len(todo), verify_state="keyed")
+        self._step("confirm the SD loader from the card", phase=self._last_phase())
+        note = ("The firmware loader is installed. Because this body doesn't report its loader state over USB, confirm "
+                "it from the card: stage a bootstrap card and read G7BOOT.LOG.")
+        if self._modern():
+            self.ui.screen(key="g7-loader", icon="card", headline="Loader installed - confirm it from the card",
+                           text=note,
+                           actions=["Run: python3 developer/tools/g7recover/g7card.py bootstrap <card>",
+                                    "Put the card in the camera, power on normally, then power off.",
+                                    "Read a:\\G7BOOT.LOG on the computer: 'why=1' means the loader ran."],
+                           button="OK")
+        else:
+            self.ui.say(note + " Run g7card.py bootstrap <card>, boot the camera, then read a:\\G7BOOT.LOG (why=1).")
+        self._save("g7 loader installed", done=True)
+        self.next_steps = ["Confirm the loader: g7card.py bootstrap <card> -> boot -> G7BOOT.LOG says why=1.",
+                           "Then stage the Live-LUT builds: g7card.py stage1|stage2|stage3 <card> (HW-TEST-PLAN.md)."]
+        self.result_line = ("DONE: the SD loader for the DMC-G7 is installed. Confirm it with g7card.py bootstrap + "
+                            "G7BOOT.LOG, then stage NOVA per test step.")
         return EXIT_OK
 
     def _repair_loader_card(self, prof: dict) -> None:
@@ -761,10 +810,13 @@ class Flow:
         from .camera import ram_key_apply_builtin
         return ram_key_apply_builtin(self.cam, self.t, prof, self.ui)
 
-    def flash(self, prof: dict, name: str, state: str, i: int, n: int) -> str:
+    def flash(self, prof: dict, name: str, state: str, i: int, n: int, verify_state: Optional[str] = None) -> str:
         pkg = prof["packages"][name]
         need_key = state == "stock"
         target = pkg["result_state"]
+        # verify_state overrides what the post-update check must read: a read-constrained body (G7) can't read
+        # `installed` over USB, so after the loader update it still reads `keyed` and the loader is confirmed card-side.
+        post = verify_state or target
         if need_key and self.pending_key_problem:
             raise InstallerError(self.pending_key_problem, EXIT_START)
 
@@ -881,14 +933,14 @@ class Flow:
             actions=["Leave the USB cable plugged in." if need_key else "Plug the USB cable back in.",
                      "Do not press PLAYBACK: the camera would offer the update again (if it does, choose No)."],
             button="The camera is on and connected"))
-        if not d.supported or d.state != target:
+        if not d.supported or d.state != post:
             return self._stop(EXIT_VERIFY, "the camera is not as expected after the update")
-        if target == "installed" and not d.loader_ok:
+        if post == "installed" and not d.loader_ok:
             self.ui.say("Note: the camera's SD loader test has not passed yet. The firmware is installed; the card "
                         "is checked and the test repeated at the end.")
             self.loader_repair = True
         self.ui.say(f"Update {i} checked: OK.")
-        return target
+        return post
 
     def _stop(self, code: int, what: str):
         self._save(f"stopped: {what}")

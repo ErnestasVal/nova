@@ -107,6 +107,51 @@ class TestItem1KeyModelThreading(unittest.TestCase):
         self.assertEqual(package._content_key(gx80), rb.KEY)
 
 
+class G7Sim:
+    """Minimal G7 simulator for the install_g7 dry-run: reports a DMC-G7 over USB and a KEY block that starts
+    official and flips to custom when a flash completes (what a stock->keyed camera looks like after a restart)."""
+    def __init__(self, t):
+        self.prof = t.profile_by_usb_product("DMC-G7")
+        self.kb = self.prof["blocks"]["key"]
+        self.f = CameraFacts(usb_strings={"product": "DMC-G7", "manufacturer": "Panasonic", "serial": "X"},
+                             version_word=0x0220, blocks={"key": self.kb["official"]})
+        self.writes = []
+
+    def open(self): pass
+    def close(self): pass
+
+    def facts(self):
+        import copy
+        return copy.deepcopy(self.f)
+
+    def simulate_ram_key(self):          # the block flips on the flash that bakes the key, as on the GX80
+        pass
+
+    def simulate_flash(self, result_state):
+        self.f.blocks["key"] = self.kb["custom"] if result_state in ("keyed", "installed") else self.kb["official"]
+
+
+class TestInstallG7DryRun(unittest.TestCase):
+    def test_dispatches_skips_backup_and_completes(self):
+        from unittest import mock
+        from helpers import quiet_ui, RecordingRunner
+        from gx80inst import EXIT_OK
+        t = g7_targets()
+        cam = G7Sim(t)
+        ui = quiet_ui([])
+        runner = RecordingRunner(ui, dry_run=True)
+        with mock.patch.object(Flow, "prepare_card", lambda *a, **k: None), \
+                mock.patch.object(Flow, "build_missing", lambda *a, **k: None), \
+                mock.patch("gx80inst.flow.verify_package", lambda *a, **k: {}):
+            flow = Flow(t, ui, cam, runner, dry_run=True, skip_backup=True)
+            code = flow.install()
+        out = ui.out.getvalue()
+        self.assertEqual(code, EXIT_OK, out[-2000:])
+        self.assertIn("DMC-G7", flow.result_line)             # reached install_g7, not the GX80 tail
+        self.assertIn("g7card", " ".join(flow.next_steps).lower())
+        self.assertNotIn("calibration area (service area", out)  # GX80 backup() never ran
+
+
 class StubUI:
     """Minimal UI with a `screen` method (so Flow._modern() is true) that returns a canned reply and records it."""
     def __init__(self, reply):

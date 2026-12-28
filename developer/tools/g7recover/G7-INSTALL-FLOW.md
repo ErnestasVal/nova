@@ -36,9 +36,11 @@ What **does** work on the G7, all verified in analysis (confirm live at Step 1):
 So update 1 (key) verifies fine over USB (`stock`→`keyed`), but **update 2 (loader6) leaves the KEY block `custom`,
 so USB still reads `keyed`, not `installed`** — the loader is confirmed card-side (`G7BOOT.LOG`), not over USB.
 
-## The G7 install path (spec for `install_g7()`, dispatched for `read_mode == "usb_high_only"`)
-Keep the GX80 `install()` untouched; add a sibling for the G7 that reuses `prepare_card`, the RAM-key machinery and
-the screens, with G7-appropriate verification:
+## The G7 install path — `install_g7()` ✅ IMPLEMENTED (dispatched for `read_mode == "usb_high_only"`)
+`flow.Flow.install_g7()` is a sibling of `install()` (dispatched right after the first connect/check), reusing
+`prepare_card`, `flash()` and the RAM-key builtin, with G7-appropriate verification. The GX80 `install()` is untouched
+(`flash()` gained one defaulted `verify_state` param; `ram_key_apply_builtin` now honours the block's `len`). What it
+does:
 
 1. Connect; KEY-block check must read `stock`.
 2. **Skip `backup()`** (calibration unreadable) — say so.
@@ -50,14 +52,13 @@ the screens, with G7-appropriate verification:
    `a:\G7BOOT.LOG` — "why 1" (loader ran, found no NOVA) confirms the loader works.
 6. **Done — loader installed. Do NOT auto-stage NOVA** (the owner stages per test stage with `g7card.py`).
 
-### Why finalize this at Step 1, not now
-Every checkpoint above is a *live-read* decision: that the mid-flow KEY-block reads actually return over USB during the
-flash sequence, that update 2 leaves the KEY block `custom`, that the RAM-key guard readback behaves. These can only be
-confirmed on the camera, and getting a flash-flow verification wrong is the one place that turns a recoverable test
-into a reported-failure-after-a-good-flash (or worse). The spec is fixed; implement it against the first live run.
-
-### Interim (if the owner wants to flash before `install_g7()` exists)
-The firmware flash itself is done by the camera's own updater. The owner can flash the G7 with the existing RAM-key +
-card machinery (the `key` then `loader6` packages are built and verified), and treat **`G7BOOT.LOG` as the source of
-truth** for "did the loader install", ignoring any USB "final check failed" the GX80 tail prints (the flash succeeded;
-the USB verify just can't see a G7's loader state). Then stage NOVA with `g7card.py` and proceed to Steps 3–5.
+### Validation status
+- **Logic: tested offline** — `test_g7_target.TestInstallG7DryRun` runs `install()` with a G7 sim in dry-run and
+  confirms it dispatches to `install_g7`, skips the calibration backup, does the right updates, and finishes with the
+  card-side note (no auto-NOVA). The full installer suite shows no regression.
+- **Read-only half: validate live when reconnected** — that `collect_facts` + `decide` classify the real G7 as `stock`
+  via the corrected KEY block at `0x622bc6` (the official hash is already the live value, computed from the camera dump).
+- **Write/flash half: at the first flash (Step 1), owner-gated** — the one live-read assumption left is that the
+  mid-flow KEY-block reads return during the flash sequence and that update 2 leaves the KEY block `custom`. If either
+  differs, `install_g7` stops with a clear message (a failed update, not a brick). The firmware flash itself is the
+  camera's own updater, as on the GX80.

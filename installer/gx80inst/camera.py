@@ -174,11 +174,12 @@ def ram_key_apply_builtin(cam: "RealCamera", t: Targets, prof: dict, ui) -> int:
     import gx80_policy_probe  # existing script: halfword write 0x9c with ACK check
     blk = prof["blocks"][prof["ram_key"]["block"]]
     base, key_addr = h(blk["addr"]), h(prof["ram_key"]["key_addr"])
+    n = blk.get("len", 1024)                         # G7: a tight 64-byte block on the pubkey itself (volatile 1 KiB neighbours)
     off = key_addr - base
     custom = bytes.fromhex(t.public_key_le)
     cam.open()
     try:
-        before = cam.read(base, 1024)
+        before = cam.read(base, n)
         if sha(before) == blk["custom"]:
             ui.say("  The project key is already in the camera's RAM; nothing written.")
             return 0
@@ -191,7 +192,7 @@ def ram_key_apply_builtin(cam: "RealCamera", t: Targets, prof: dict, ui) -> int:
             return 3
         for i in range(0, 64, 2):
             gx80_policy_probe.write_word(cam.usb, 0x80000000 + key_addr + i, int.from_bytes(custom[i:i + 2], "little"))
-        after = cam.read(base, 1024)
+        after = cam.read(base, n)
         ok = after == want
         ui.say("  full-block verification: " + ("OK (only the 64 key bytes differ)" if ok else "MISMATCH"))
         return 0 if ok else 1
