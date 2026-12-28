@@ -27,13 +27,15 @@
 #define HDR_SIZE   48u
 #define FAR_V      0x40000000u
 #define SCR_V      0x50000000u
-/* pool budgets (loader/MEMMAP.md live minimum free: pool 3 276.7 KiB, pool 4 121.8 KiB, pool 11 80.9 KiB) */
 #define MAIN_MAX   0x30000u
 #define FAR_MAX    0x10000u
 #define SCR_MAX    0xF000u
-#define KEEP3      0x10000u            /* free bytes each pool must keep after NOVA's block (largest free block) */
-#define KEEP4      0x8000u
-#define KEEP11     0x4000u
+/* NEW load target (BOOTSTRAP-DEBUG.md): the firmware fs works only in the boot thread (g7boot_entry), not in a task,
+ * so NOVA is loaded SYNCHRONOUSLY in g7boot_entry -- and into the confirmed-free program tail, NOT pool blocks (which
+ * likely need the camera booted). main/far/scratch are laid out contiguously in the tail; the LUT_ONLY image (~278
+ * KiB) fits the ~500 KiB tail with room to spare. The tail is in the program's executable region (code runs there). */
+#define TAIL_BASE  0x7a3000u           /* loader/MEMMAP.md: program ends 0x7a2ef4; 0x7a2ef4..0x820000 is free (0xFF) */
+#define TAIL_END   0x820000u
 
 typedef int (*ref_mpl_t)(int id, u32 *r3);        /* r3 = {wtskid, fmplsz (total free), fblksz (largest free block)} */
 typedef int (*pget_mpl_t)(int id, u32 size, void **p);
@@ -47,8 +49,10 @@ typedef struct { u32 magic, step, why, restored, main, far, scr, entry_ret, nrel
 volatile g7boot_state g7boot_st;
 enum { ST_ENTRY = 1, ST_TASK, ST_HDR, ST_ALLOC, ST_IMAGE, ST_RELOC, ST_STARTED, ST_FAILED = 0x80 };
 
-static T_CTSK ck;
+#ifdef G7BOOT_DIAG
+static T_CTSK ck;                                       /* only the DIAG build still spawns a task */
 static u32 bstack[0x800 / 4] __attribute__((aligned(8)));
+#endif
 static u32 chunk[256];                                  /* relocation table chunk (1 KiB) */
 static fs_file f;
 
@@ -113,6 +117,45 @@ static void *grab(int pool, u32 size, u32 keep, void **raw)
 }
 static void zero(u32 a, u32 n) { for (u32 *p = (u32 *)a, *e = (u32 *)(a + n); p < e; p++) *p = 0; }
 
+/* Load NOVAG7.BIN synchronously, in the boot-thread context (fs_read works here; it faults in a task). Lays main/
+ * far/scratch out contiguously in the free program tail, relocates, verifies the checksum, and calls NOVA's entry
+ * (which creates NOVA's own task and returns). Any failure returns cleanly: nothing ran, the camera boots stock. */
+static void load_nova_sync(void)
+{
+    u32 h[12];
+    if (fs_open(&f, NOVA_PATH, 2, 0)) return;                        /* no NOVAG7.BIN: boot stock */
+    if (rd(h, HDR_SIZE) != HDR_SIZE || h[0] != 0x3137474eu || h[1] != HDR_SIZE) { fs_close(&f); return; }
+    u32 fsz = h[2], msz = h[3], far = h[4], scr = h[5], nrel = h[6], entry = h[7], csum = h[10];
+    if (h[8] != FAR_V || h[9] != SCR_V || (fsz & 3) || fsz > msz || msz > MAIN_MAX || far > FAR_MAX || scr > SCR_MAX ||
+        entry >= fsz || nrel > fsz / 4) { fs_close(&f); return; }
+    u32 m = TAIL_BASE;                                               /* main, then far, then scratch -- 64 B aligned */
+    u32 fb = (m + msz + 63u) & ~63u;
+    u32 sb = (fb + far + 63u) & ~63u;
+    if (sb + scr > TAIL_END) { fs_close(&f); return; }               /* does not fit the tail */
+    g7boot_st.main = m; g7boot_st.far = fb; g7boot_st.scr = sb; g7boot_st.nrel = nrel;
+    if (rd((void *)m, fsz) != fsz) { fs_close(&f); return; }
+    u32 sum = 0x4e4f5641u;
+    for (u32 *p = (u32 *)m, *e = (u32 *)(m + fsz); p < e; p++) sum += *p;
+    for (u32 done = 0; done < nrel; ) {
+        u32 k = nrel - done > 256u ? 256u : nrel - done;
+        if (rd(chunk, k * 4) != k * 4) { fs_close(&f); return; }
+        for (u32 i = 0; i < k; i++) {
+            u32 o = chunk[i]; sum += o;
+            if (o > fsz - 4 || (o & 3)) { fs_close(&f); return; }
+            u32 *w = (u32 *)(m + o), v = *w;
+            if (v >= SCR_V) v = v - SCR_V + sb; else if (v >= FAR_V) v = v - FAR_V + fb; else v += m;
+            *w = v;
+        }
+        done += k;
+    }
+    if (sum != csum) { fs_close(&f); return; }                       /* damaged file: never run it */
+    fs_close(&f);
+    zero(m + fsz, msz - fsz); zero(fb, far); zero(sb, scr);          /* BSS for each segment */
+    dcache_clean((void *)m, msz); g7b_icache_all();
+    g7boot_st.step = ST_STARTED;
+    g7boot_st.entry_ret = (u32)((int (*)(void *))(m + entry))((void *)0x3f100);   /* NOVA entry: creates its task */
+}
+
 static char *hex8(char *p, u32 v) { for (int i = 28; i >= 0; i -= 4) { u32 d = (v >> i) & 15; *p++ = (char)(d < 10 ? '0' + d : 'a' + d - 10); } return p; }
 static char *put(char *p, const char *s) { while (*s) *p++ = *s++; return p; }
 static void write_log(void)                             /* one line, replaces the file; failures here are ignored */
@@ -128,65 +171,10 @@ static void write_log(void)                             /* one line, replaces th
 }
 static int camera_ready(void) { return *(volatile u32 *)G7_UI_APP == 1 && *(volatile u32 *)G7_MEMMODE == G7_MEMMODE_LIVE; }
 
-static void boot_task(u32 exinf)
-{
-    (void)exinf;
-    void *r3 = 0, *r4 = 0, *r11 = 0;
-    u32 h[12];
-    g7boot_st.step = ST_TASK; g7boot_st.t_task = sys_ticks();
-    u32 t0 = sys_ticks(), stable = 0;
-    while (stable < 10) {                                   /* 1 s on the live-view screen */
-        stable = camera_ready() ? stable + 1 : 0;
-        if (sys_ticks() - t0 > READY_MS) { fail(9); goto log; }
-        dly_tsk(100);
-    }
-    if (fs_open(&f, NOVA_PATH, 2, 0)) { fail(1); goto log; }
-    g7boot_st.step = ST_HDR;
-    if (rd(h, HDR_SIZE) != HDR_SIZE || h[0] != 0x3137474eu || h[1] != HDR_SIZE) { fail(2); goto close; }
-    u32 fsz = h[2], msz = h[3], far = h[4], scr = h[5], nrel = h[6], entry = h[7], csum = h[10];
-    if (h[8] != FAR_V || h[9] != SCR_V || fsz & 3 || fsz > msz || msz > MAIN_MAX || far > FAR_MAX || scr > SCR_MAX ||
-        entry >= fsz || nrel > fsz / 4) { fail(3); goto close; }
-    g7boot_st.step = ST_ALLOC; g7boot_st.nrel = nrel;
-    u32 m = (u32)grab(3, msz, KEEP3, &r3), fb = (u32)grab(4, far, KEEP4, &r4), sb = (u32)grab(11, scr, KEEP11, &r11);
-    g7boot_st.main = m; g7boot_st.far = fb; g7boot_st.scr = sb;
-    if (!m || !fb || !sb) { fail(4); goto release; }
-    g7boot_st.step = ST_IMAGE;
-    if (rd((void *)m, fsz) != fsz) { fail(5); goto release; }
-    u32 sum = 0x4e4f5641u;
-    for (u32 *p = (u32 *)m, *e = (u32 *)(m + fsz); p < e; p++) sum += *p;
-    g7boot_st.step = ST_RELOC;
-    for (u32 done = 0; done < nrel; ) {
-        u32 k = nrel - done > 256u ? 256u : nrel - done;
-        if (rd(chunk, k * 4) != k * 4) { fail(6); goto release; }
-        for (u32 i = 0; i < k; i++) {
-            u32 o = chunk[i]; sum += o;
-            if (o > fsz - 4 || (o & 3)) { fail(7); goto release; }
-            u32 *w = (u32 *)(m + o), v = *w;
-            if (v >= SCR_V) v = v - SCR_V + sb; else if (v >= FAR_V) v = v - FAR_V + fb; else v += m;
-            *w = v;
-        }
-        done += k;
-    }
-    if (sum != csum) { fail(8); goto release; }          /* a damaged file: never run it */
-    fs_close(&f);
-    zero(m + fsz, msz - fsz); zero(fb, far); zero(sb, scr);
-    dcache_clean((void *)m, msz); g7b_icache_all();
-    g7boot_st.step = ST_STARTED;
-    write_log();                                            /* before NOVA runs: its own card log is NOVA.RUN */
-    g7boot_st.entry_ret = (u32)((int (*)(void *))(m + entry))((void *)0x3f100);   /* NOVA's entry: creates its task */
-    g7boot_st.t_done = sys_ticks();
-    goto idle;
-release:
-    if (r3) REL_MPL(3, r3);
-    if (r4) REL_MPL(4, r4);
-    if (r11) REL_MPL(11, r11);
-close:
-    fs_close(&f);
-log:
-    write_log();
-idle:
-    for (;;) dly_tsk(1000);
-}
+/* (The old task-based boot_task -- ready-wait + pool alloc + load + write_log -- was replaced by load_nova_sync(),
+ * which runs synchronously in g7boot_entry: the firmware fs works only in the boot thread, not a task, and NOVA goes
+ * in the program tail, not pools. See BOOTSTRAP-DEBUG.md. The pool helpers / camera_ready / write_log above are now
+ * unused on the G7 and dropped by --gc-sections.) */
 
 #ifdef G7BOOT_DIAG
 /* Diagnostic bootstrap (DIAG=1): do nothing risky; write a:\G7BOOT.LOG after each step so the LAST line written says
@@ -238,15 +226,16 @@ __attribute__((section(".text.entry"))) int g7boot_entry(void *status)
     (void)status;
     extern u32 __bss_start[], __bss_end[];
     for (u32 *p = __bss_start; p < __bss_end; p++) *p = 0;   /* BSS first, so globals set below survive */
+    g7boot_st.magic = 0x544f4f42u; g7boot_st.step = ST_ENTRY;
 #ifdef G7BOOT_DIAG
     try_sync_read();                                    /* boot-thread fs_read test (result in g_syncrd) */
-    u32 restored = 0;                                   /* DIAG: skip restore_sites to isolate the fs path */
-    void (*task)(u32) = boot_task_diag;
-#else
-    u32 restored = (u32)restore_sites();                /* no site may branch into stale code */
-    void (*task)(u32) = boot_task;
-#endif
-    g7boot_st.magic = 0x544f4f42u; g7boot_st.step = ST_ENTRY; g7boot_st.restored = restored;
-    ck.tskatr = 2; ck.exinf = 0; ck.task = task; ck.itskpri = 150; ck.stksz = sizeof bstack; ck.stk = bstack;
+    ck.tskatr = 2; ck.exinf = 0; ck.task = boot_task_diag; ck.itskpri = 150; ck.stksz = sizeof bstack; ck.stk = bstack;
     return acre_tsk(&ck);
+#else
+    /* All synchronous, in the boot thread (fs works here, not in a task): restore any prior NOVA hooks, then load NOVA
+     * into the program tail and call its entry (which creates NOVA's own task). No bootstrap task, no pools. */
+    g7boot_st.restored = (u32)restore_sites();
+    load_nova_sync();
+    return 0;
+#endif
 }
