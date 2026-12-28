@@ -31,14 +31,16 @@ python3 tools/g7recover/port/mkreloc.py $OUT/nova_g7.elf $OUT/NOVAG7.BIN || { ec
 python3 tools/g7recover/port/verify_reloc.py $OUT || { echo "G7: relocation check FAILED"; exit 5; }
 # the bootstrap (a:\GX80LDR.BIN for the SD loader at 0x3c800): restores sites, loads + relocates NOVAG7.BIN
 B=tools/g7recover/boot
-BF="--target=armv7a-none-eabi -mthumb -mcpu=cortex-a7 -mfloat-abi=soft -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -mno-unaligned-access -ffunction-sections -fdata-sections -Isdk -Isrc -Wall"
+BF="--target=armv7a-none-eabi -mthumb -mcpu=cortex-a7 -mfloat-abi=soft -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -mno-unaligned-access -ffunction-sections -fdata-sections -Isdk -Isrc -Wall -Wno-unused-function"
+DIAG=${DIAG:-0}; [ "$DIAG" = 1 ] && BF="$BF -DG7BOOT_DIAG" && echo "G7 bootstrap: DIAG build (staged G7BOOT.LOG markers, no restore_sites / load)"
 clang $BF -c $B/g7boot.c -o $OUT/g7boot.o && clang $BF -c $B/g7boot_s.S -o $OUT/g7boot_s.o
 ld.lld -T $B/g7boot.ld --gc-sections $OUT/g7boot.o $OUT/g7boot_s.o -o $OUT/g7boot.elf
 llvm-objcopy -O binary --only-section=.hdr --only-section=.text --only-section=.data $OUT/g7boot.elf $OUT/GX80LDR.BIN
 llvm-nm -n $OUT/g7boot.elf > $OUT/g7boot.sym
 python3 tools/g7recover/port/g7scan.py $OUT/g7boot.elf || { echo "G7: bootstrap safety scan FAILED"; exit 6; }
 echo "G7 bootstrap: GX80LDR.BIN $(stat -c %s $OUT/GX80LDR.BIN) B (loader window 10240), _end 0x$(grep ' _end$' $OUT/g7boot.sym | cut -c1-8) (limit 0003ef00)"
-if python3 -c "import unicorn" 2>/dev/null; then   # emulate the bootstrap: normal boot, warm restart, bad file, full pool, no file
+if [ "$DIAG" = 1 ]; then echo "G7 bootstrap emulation: SKIPPED (DIAG build)";
+elif python3 -c "import unicorn" 2>/dev/null; then   # emulate the bootstrap: normal boot, warm restart, bad file, full pool, no file
   python3 $B/emu_g7boot.py $OUT | tail -1 | grep -q "ALL PASS" || { python3 $B/emu_g7boot.py $OUT; echo "G7: bootstrap emulation FAILED"; exit 7; }
   echo "G7 bootstrap emulation: ALL PASS"
 else echo "G7: unicorn not installed: bootstrap emulation SKIPPED"; fi

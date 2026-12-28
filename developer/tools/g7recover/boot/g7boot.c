@@ -188,13 +188,65 @@ idle:
     for (;;) dly_tsk(1000);
 }
 
+#ifdef G7BOOT_DIAG
+/* Diagnostic bootstrap (DIAG=1): do nothing risky; write a:\G7BOOT.LOG after each step so the LAST line written says
+ * how far it got. Each write_log overwrites the file. The step marks the furthest point reached before a reset:
+ *   (no log)  -> crash before any write: acre_tsk / the task never ran, or fs_open/fs_write themselves fault
+ *   step=a0   -> task ran and the FIRST fs write worked (task + fs_open/write/close OK) -- the big one
+ *   step=a1   -> read G7_UI_APP (main=) and G7_MEMMODE (far=) without faulting
+ *   step=a2   -> sys_ticks OK (scr=)
+ *   step=a3   -> dly_tsk OK
+ *   step=a4   -> fs_open on the real NOVA path returned (why= its rc; it may legitimately be "not found")
+ *   step=a5   -> ref_mpl pool query OK (nrel= largest free block, restored= its rc)
+ *   step=af   -> reached the end with nothing faulting
+ */
+static void mark(const char *name)   /* create an EMPTY marker file: fs_open(create)+fs_close works even in the task */
+{
+    fs_file m;
+    if (fs_open(&m, name, 1, 1) == 0) fs_close(&m);
+}
+static volatile int g_syncrd;        /* result of the boot-thread fs_read test (set in g7boot_entry) */
+static void try_sync_read(void)      /* runs in g7boot_entry == the loader's boot-thread context, where the loader's
+                                      * own fs_read of GX80LDR.BIN succeeded. Tests whether fs_READ works HERE. */
+{
+    fs_file ff; u8 hdr[48];
+    g_syncrd = -2;
+    if (fs_open(&ff, NOVA_PATH, 2, 0)) return;                /* open failed */
+    int r = fs_read(&ff, hdr, 48);                            /* THE TEST: a fault here resets the camera, no marker */
+    fs_close(&ff);
+    g_syncrd = (r != 48) ? 0 : ((hdr[0] == 0x4e && hdr[1] == 0x47 && hdr[2] == 0x37 && hdr[3] == 0x31) ? 2 : 1);
+}
+static void boot_task_diag(u32 exinf)
+{
+    (void)exinf;
+    /* The boot-thread fs_read already ran (in g7boot_entry). Report its result as an EMPTY marker file whose NAME is
+     * the result (fs_open-create works in the task, unlike fs_read/fs_write). If a marker appears, fs_READ works
+     * synchronously in the boot thread -> load NOVA there, not in a task. If NO marker + the camera reset, fs_read
+     * faults even in the boot thread. */
+    dly_tsk(1500);
+    const char *nm = g_syncrd == 2 ? "a:\\SR_MAGIC.TXT"       /* read 48 B, header magic 'NG71' OK -- the win */
+                   : g_syncrd == 1 ? "a:\\SR_NOMAGIC.TXT"     /* read 48 B but wrong magic */
+                   : g_syncrd == 0 ? "a:\\SR_READFAIL.TXT"    /* fs_read returned != 48 (no fault) */
+                   :                 "a:\\SR_OPENFAIL.TXT";   /* fs_open failed */
+    mark(nm);
+    for (;;) dly_tsk(1000);
+}
+#endif
+
 __attribute__((section(".text.entry"))) int g7boot_entry(void *status)
 {
     (void)status;
     extern u32 __bss_start[], __bss_end[];
-    u32 restored = (u32)restore_sites();                /* before anything else: no site may branch into stale code */
-    for (u32 *p = __bss_start; p < __bss_end; p++) *p = 0;
+    for (u32 *p = __bss_start; p < __bss_end; p++) *p = 0;   /* BSS first, so globals set below survive */
+#ifdef G7BOOT_DIAG
+    try_sync_read();                                    /* boot-thread fs_read test (result in g_syncrd) */
+    u32 restored = 0;                                   /* DIAG: skip restore_sites to isolate the fs path */
+    void (*task)(u32) = boot_task_diag;
+#else
+    u32 restored = (u32)restore_sites();                /* no site may branch into stale code */
+    void (*task)(u32) = boot_task;
+#endif
     g7boot_st.magic = 0x544f4f42u; g7boot_st.step = ST_ENTRY; g7boot_st.restored = restored;
-    ck.tskatr = 2; ck.exinf = 0; ck.task = boot_task; ck.itskpri = 150; ck.stksz = sizeof bstack; ck.stk = bstack;
+    ck.tskatr = 2; ck.exinf = 0; ck.task = task; ck.itskpri = 150; ck.stksz = sizeof bstack; ck.stk = bstack;
     return acre_tsk(&ck);
 }
