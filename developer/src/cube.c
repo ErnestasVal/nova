@@ -298,7 +298,7 @@ int cube_list(char names[][CUBE_NAME_LEN], int max, void *work, u32 work_len)
     if (max <= 0) return 0;
     int rv = fs_get_volume(0, &vol); cube_dbg[0] = rv;
     if (rv || !vol) return CUBE_E_FS;
-#ifndef CUBE_HOST
+#if !defined(CUBE_HOST) && !defined(NOVA_G7)            /* diagnostic only; not mapped on the G7 */
     cube_dbg[9] = ((int (*)(const char *))(0x2da914u | 1))("\\LUTS");   /* fs_is_dir */
 #endif
     for (int at = 0; at < 4 && n == 0; at++) {

@@ -676,9 +676,8 @@ static void luts_scan_card(void)
         p_fclose();
     }
     first_cube = n_luts;
-#ifdef NOVA_G7
-    n_cubes = 0;    /* G7: cube_list() calls unported GX80 directory addresses (fs_is_dir 0x2da914, one_find); card
-                       \LUTS\*.cube enumeration is deferred until those are ported. Built-in + .GX3 LUTs still work. */
+#if defined(NOVA_G7) && NOVA_G7_STAGE < 3
+    n_cubes = 0;                                                        /* G7 stages 1-2: no card listing (nothing could select from it) */
 #else
     u32 wl; void *cube_work = p_scratch(&wl);                           /* the renderer's band buffer: free between frames */
     n_cubes = cube_list(cube_names, MAXCUBE, cube_work, wl); if (n_cubes < 0) n_cubes = 0;
@@ -699,7 +698,7 @@ static void luts_rescan_card(void)                /* keeps a selected card LUT o
 #define CUBE_CACHE 9                              /* = the free LUT slots (MAXLUT 340, pack 326 + 2 built-in + .GX3) */
 static u8 cube_title_vlog[MAXCUBE];               /* 1 = TITLE mentions V-Log (set by the background converter) */
 static int has_vlog(const char *t);
-static u8 cube_cache[CUBE_CACHE][1641] G7_FAR;            /* 2187 node values of 6 bits each, packed (memory: the PC-loaded build must stay below the journal) */
+static u8 cube_cache[CUBE_CACHE][1641];                   /* G7: in the main block (the far block is full). 2187 node values of 6 bits each, packed (memory: the PC-loaded build must stay below the journal) */
 static void pk6(u8 *d, const u8 *t) { u32 acc = 0; int nb = 0, o = 0; for (int i = 0; i < 2187; i++) { acc |= (u32)(t[i] & 63) << nb; nb += 6; while (nb >= 8) { d[o++] = (u8)acc; acc >>= 8; nb -= 8; } } if (nb) d[o] = (u8)acc; }
 static void up6(u8 *t, const u8 *d) { u32 acc = 0; int nb = 0, o = 0; for (int i = 0; i < 2187; i++) { while (nb < 6) { acc |= (u32)d[o++] << nb; nb += 8; } t[i] = (u8)(acc & 63); acc >>= 6; nb -= 6; } } static signed char cube_cache_ok[CUBE_CACHE];   /* 0 pending, 1 ok, -1 failed */
 volatile int cube_rc[MAXCUBE]; static int cube_preview_only;
@@ -828,6 +827,9 @@ static int card_vlog_hint(int idx, const char *name)
 }
 int feat_lut_base(int idx)                       /* 1 = V-Log L, 0 = camera style */
 {
+#ifdef NOVA_G7
+    (void)idx; return 0;                         /* G7: no V-Log base (pstyle.c is a stub), so every LUT goes on the camera's own picture */
+#endif
     if (!feat_lut_is_card(idx)) return 0;
     char n[CUBE_NAME_LEN]; card_name(idx, n);
     for (int i = 0; i < n_base; i++) if (name_eq(base_name[i], n)) return base_val[i];
@@ -960,7 +962,11 @@ void feat_apply_engine(void)
     int ab = fab + wb_shift_ab; if (ab < -15) ab = -15; if (ab > 15) ab = 15;
     int gm = fgm + wb_shift_gm; if (gm < -15) gm = -15; if (gm > 15) gm = 15;
     int want_wb = (ab != 0 || gm != 0);
-    if (!want_lut && !want_film && !want_tone && !want_sat && !want_tex && !want_wb) { cur_plan = 0; p_ip_hook(0); return; }
+    if (!want_lut && !want_film && !want_tone && !want_sat && !want_tex && !want_wb) { cur_plan = 0;
+#ifndef NOVA_G7                                  /* G7: the hook stays in (it does nothing without a plan): cycling through "off" must not re-patch live code */
+        p_ip_hook(0);
+#endif
+        return; }
     plan *p = &plans[plan_idx ^= 1];                                      /* the block the hook is not looking at */
     p->lut_on = (u8)(want_lut || want_film); p->lut_flags = 7;      /* absolute output: with 0x05 the camera applies only the chroma part (hardware result) */ p->tone_on = (u8)want_tone; p->sat_on = (u8)want_sat;
     p->texture = (u8)(want_tex ? cfg.texture : 0);
@@ -1010,6 +1016,17 @@ void feat_apply_native(void)
  * ovl.c converts the result to the OSD word format. Also used by host/sim.c for previews. */
 static char note_txt[80]; static u32 note_until;
 void feat_note(const char *m, u32 ms) { int i = 0; while (m[i] && i < 78) { note_txt[i] = m[i]; i++; } note_txt[i] = 0; note_until = p_ticks() + (ms < 1200 ? 1200 : ms); if (!note_until) note_until = 1; }
+#ifdef NOVA_G7
+/* key selector (fw.c g7_lut_key): next Live LUT, off after the last one. NOVA's task only. Files that cannot be read are skipped. */
+void feat_lut_next(void)
+{
+    extern int nova_fs_ok(void);
+    if (!nova_fs_ok()) { feat_note("LUT: try again", 1500); return; }                  /* recording, or it ended less than 2 s ago */
+    int t = cfg.lut;
+    for (int i = 0; i <= n_luts; i++) { t = t >= n_luts ? 0 : t + 1; feat_lut_select(t); if (cfg.lut == t) break; }
+    if (cfg.lut) note_until = 0; else feat_note("LUT off", 1500);
+}
+#endif
 /* ---------- start-up indicator (phase 3): cfg.splash 0 Off, 1 LED, 2 Screen, 3 LED + Screen (default) ----------
  * Screen: the HUD chip (the only way NOVA draws while the firmware owns the screen) shows "NOVA" with three progress dots
  * while NOVA brings itself up (HUD, settings, hooks, features), then a check mark "NOVA ready" for 2.5 s, then it fades out

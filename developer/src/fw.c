@@ -270,12 +270,49 @@ volatile u32 nova_block_flip;
 void p_key_inject(u32 m) { inject_mask = m; }
 static const u32 COMBO_KEY[3] = { K_MENU, K_DISP, K_FN1 };
 #define HOLD_SCANS 55                      /* about 0.55 s */
+#ifdef NOVA_G7
+/* G7 key selector: Fn1 held for G7_HOLD_MS in plain live view = next Live LUT (feat_lut_next, in NOVA's task). There is no
+ * NOVA menu on the G7. Fn1 is hidden from the camera while the press is undecided; a short press is given to the camera on
+ * release. A press that starts anywhere else (menu, playback, recording, another key already down) or that gets company
+ * from another key (shutter, movie) is the camera's, at once and until release. Only ks[0] is touched: a recorded Fn1
+ * press never changes ks[1] on the G7 (tools/g7recover/keys/keywatch_buttons.log). No file access here. */
+#define G7_HOLD_MS   500u
+#define G7_REPLAY_MS 80u
+#define G7_EV_LUT_NEXT 0x80000002u
+enum { SEL_IDLE, SEL_HOLD, SEL_FIRED, SEL_CAMERA, SEL_REPLAY };
+static u32 sel_state, sel_t, sel_n; static volatile u32 key_dead;
+static int sel_screen(void) { return st_ui_app() == 1 && st_ui_screen() == 0x1001 && !st_recording(); }
+static void g7_lut_key(u32 *ks, u32 raw)
+{
+    u32 now = sys_ticks();
+    if (!(raw & K_FN1)) {
+        if (sel_state == SEL_HOLD) { sel_state = SEL_REPLAY; sel_t = now; sel_n = 0; }
+        if (sel_state != SEL_REPLAY) { sel_state = SEL_IDLE; return; }
+        if (sel_n++ < 4 || now - sel_t < G7_REPLAY_MS) ks[0] |= K_FN1; else sel_state = SEL_IDLE;
+        return;
+    }
+    if (sel_state == SEL_REPLAY) sel_state = SEL_CAMERA;
+    if (sel_state == SEL_IDLE) { sel_state = raw == K_FN1 && sel_screen() ? SEL_HOLD : SEL_CAMERA; sel_t = now; }
+    if (sel_state == SEL_HOLD) {
+        if (raw != K_FN1 || !sel_screen()) { sel_state = SEL_CAMERA; return; }
+        if (now - sel_t >= G7_HOLD_MS) { sel_state = SEL_FIRED; q_push(G7_EV_LUT_NEXT); }
+    }
+    if (sel_state != SEL_CAMERA) ks[0] &= ~K_FN1;
+}
+#endif
 void key_after(u32 *ks)
 {
     u32 raw = ks[0]; S.scans++; S.raw_keys = raw; S.keys_seen |= raw;
     if (nova_boot.stage < NB_RUNNING || nova_boot.stage >= NB_SKIPPED) return;   /* slim: not up yet (or skipped): stay out of the way */
     if (++S.heartbeat > 150) { S.open = 0; wait_release = 0; hold_scans = 0; replay_scans = 0; nova_block_flip = 0; inject_mask = 0;   /* our task is not running: stay out of the way */
-        disp_task_dead(); hud_suspend(1); return; }                                        /* night 4: the GUI task gives the screen back at its next swap; the HUD erases our pixels */
+        disp_task_dead(); hud_suspend(1);
+#ifdef NOVA_G7
+        sel_state = raw & K_FN1 ? SEL_CAMERA : SEL_IDLE; key_dead = 1;     /* the main loop brings the HUD back if the task was only slow */
+#endif
+        return; }                                        /* night 4: the GUI task gives the screen back at its next swap; the HUD erases our pixels */
+#ifdef NOVA_G7
+    g7_lut_key(ks, raw); prev_raw = raw; return;
+#endif
     g9_fnx_key_filter(ks, g9_fn_hold_mask); raw = ks[0];   /* G9P: map/g9-ports.md §0.1 (operation lock, key pulses, hold release) */
     u32 ck = COMBO_KEY[cfg.open_combo > 2 ? 0 : cfg.open_combo];
     if (S.open) {
@@ -527,7 +564,11 @@ static int fw_ready(void)
     return sw == 0xb5704a40u || (sw & 0xd000f800u) == 0x9000f000u;   /* b18: B.W (T4) identity bits only: J1/J2 (hw2 bits 13/11) are
                                                                                  offset bits, a backward b.w (S=1, J1=J2=1) reads 0xb8xx */
 }
+#ifdef NOVA_G7
+static int key_hook_site_ok(void) { return p_peek16(KEY_SITE) == (KEY_SITE_ORIG & 0xffff) && p_peek16(KEY_SITE + 2) == KEY_SITE_ORIG >> 16; }   /* halfwords: the site is not 4-byte aligned */
+#else
 static int key_hook_site_ok(void) { return p_peek32(KEY_SITE) == KEY_SITE_ORIG; }   /* bl 0x164f82, original */
+#endif
 int nova_running(void) { return nova_boot.stage >= NB_RUNNING && nova_boot.stage < NB_SKIPPED; }
 int feat_boot_chip_pending(void);
 static void boot_pump(void) { if (feat_boot_chip_pending()) {   /* b19: also before the HUD composes (installs it) */ for (int i = 0; i < 3; i++) { ovl_tick(sys_ticks()); boot_led_tick(sys_ticks()); dly_tsk(30); } } }   /* let the GUI task present a frame of the chip */
@@ -602,11 +643,17 @@ static void nova_task(u32 exinf)
         boot_led_tick(now);
         while (q_tail != q_head) {
             u32 k = q_keys[q_tail % QN]; q_tail++;
+#ifdef NOVA_G7
+            if (k == G7_EV_LUT_NEXT) { feat_lut_next(); continue; }
+#endif
             if (k == 0x80000000u) { menu_open(); dirty = 1; continue; }
             if (k == 0x80000001u) { menu_open_classic(); dirty = 1; continue; }   /* S9: held MENU while the S9 style is on */
             if (k & 0x40000000u) { menu_touch((int)((k >> 12) & 0xfff), (int)(k & 0xfff), (int)((k >> 24) & 3)); dirty = 1; continue; }
             menu_key(k, S.raw_keys); dirty = 1;
         }
+#ifdef NOVA_G7
+        if (key_dead) { key_dead = 0; hud_suspend(0); }                /* a slow file only looked like a dead task */
+#endif
         if (s9_native_poll(now)) { menu_open(); S.open = 1; dirty = 1; }   /* S9: a firmware screen opened from the S9 menu has ended */
         if (S.open && !menu_is_open()) { S.open = 0; }                 /* closed from inside the menu */
         if (!S.open && menu_is_open()) menu_close();                  /* the key hook gave the buttons back (e.g. we were frozen in playback): do not leave a dead menu on screen */

@@ -83,6 +83,13 @@ shows; no flicker or tearing in the camera's own overlays; EVF use does not brea
 planes only; the EVF surface pair is not handled yet). **Stop if:** the screen freezes or the firmware UI flickers.
 
 ### Step 5 — stage 3: + key selector
+**Button (2026-12-28): hold Fn1 for half a second in plain live view = next LUT**, "LUT off" after the last one. A short
+Fn1 press reaches the camera on release. Implemented in `src/fw.c` `g7_lut_key` / `src/feat.c` `feat_lut_next`; passes a
+whole-build emulation on the real firmware image. **The owner reports the selector works on the camera** (2026-12-28,
+NOVAG7.BIN `de5c118e…`, `NOVA.RUN` = ready) and that the chosen LUT comes back after a restart (leave it on for about
+5 s so it is saved), and that LUTs from the card work (2026-12-29). The first start has no LUT selected, so the
+chip is empty until the first hold; the choice is then saved in `NOVA.CFG`. Put `.cube` files in `\LUTS` with short names
+ending in `.CUB` (8 characters at most): on exFAT cards longer names have no 8.3 alias for the `*.CUB` search.
 **Pass:** the chosen button cycles through the LUTs on the card (`\LUTS\*.cube`, `LUTnn.GX3`) and the built-ins; the
 chip shows the new name; the button's normal function is unchanged when NOVA is not using it; dials untouched.
 No card access while recording (G7 `st_recording` = S2 `+0x2f1` / `+0x7fb`): press the button during a recording,

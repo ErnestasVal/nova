@@ -65,6 +65,9 @@ int  feat_grain_level(void); void feat_grain_changed(void);
 void feat_apply_sscan(void); void feat_apply_ecm(void); int feat_sscan_text(char *b);
 void feat_webcam_toggle(void); const char *feat_webcam_text(void); int feat_webcam_running(void);                /* Live LUT, instant tone/saturation, WB shift: publishes a new plan for the push hook */
 #define MAXLUT 340
+#ifdef NOVA_G7
+void feat_lut_next(void);                       /* key selector: next Live LUT, off after the last */
+#endif
 extern int n_luts; extern char lut_name[MAXLUT][20]; extern unsigned char lut_group[MAXLUT];
 void feat_ip_edit(u8 *image, u32 type);
 void feat_splash(u32 now_ms);

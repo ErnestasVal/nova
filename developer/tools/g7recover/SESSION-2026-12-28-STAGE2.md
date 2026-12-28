@@ -111,5 +111,7 @@ Windows notes:
 ## Open items after text is fixed
 - Stage-2 HUD "doesn't disappear" (the boot chip not settling to faded-out / an empty chip staying up).
 - Whether the boot chips (k5/k6) actually show their text on-screen (sprites are correct; not yet confirmed live).
-- Stage 3: key selector; port deferred addresses (`cube_list` dir enumeration; feat.c 4K/bitrate
+- Stage 3: key selector + card `.cube` listing are implemented (HW-TEST-PLAN.md Step 5). The selector works on the
+  camera, card LUTs included, and the choice survives a restart.
+  Still not ported (feat.c 4K/bitrate
   `0x341302`/`0x33c83a`/`0x33dca8`).
