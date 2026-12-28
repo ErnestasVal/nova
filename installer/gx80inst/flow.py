@@ -560,7 +560,7 @@ class Flow:
                 if not package_path(prof, name).is_file():
                     self.build_missing(prof, name)
                 verify_package(self.t, prof, name)
-            self.flash(prof, name, before_state, i, len(todo), verify_state="keyed")
+            self.flash_g7(prof, name, before_state, i, len(todo))
         self._step("confirm the SD loader from the card", phase=self._last_phase())
         note = ("The firmware loader is installed. Because this body doesn't report its loader state over USB, confirm "
                 "it from the card: stage a bootstrap card and read G7BOOT.LOG.")
@@ -579,6 +579,73 @@ class Flow:
         self.result_line = ("DONE: the SD loader for the DMC-G7 is installed. Confirm it with g7card.py bootstrap + "
                             "G7BOOT.LOG, then stage NOVA per test step.")
         return EXIT_OK
+
+    G7_SERVICE = "hold DISPLAY + AF/AE LOCK + RIGHT while switching the camera on"
+
+    def flash_g7(self, prof: dict, name: str, before_state: str, i: int, n: int) -> None:
+        """One firmware update on the G7, with its own choreography (confirmed on the camera 2026-12-28): the service
+        USB (04da:2370, for the RAM key) and the on-screen update question are mutually exclusive, so unlike the GX80
+        the key is written FIRST, then the USB is unplugged, then PLAYBACK raises the update question. The RAM key
+        survives the unplug (no battery pull), so the verifier reads it during the flash. State is the KEY block only.
+        """
+        pkg = prof["packages"][name]
+        need_key = before_state == "stock"
+        self._step(f"prepare the card for firmware update {i} of {n}", phase=1)
+        self.prepare_card(prof, f"flash:{name}")
+        self._step(f"firmware update {i} of {n}", phase=1 + i)
+        d = self._connect_and_check("pre-update check", screen=dict(
+            key=f"g7-prepare-{i}", icon="battery", headline=f"Get the camera ready (update {i} of {n})",
+            text="The card is ready. Put it back in the camera and connect in service mode.",
+            actions=["Take the SD card out of the computer and put it in the camera.",
+                     f"Switch the camera on in service mode ({self.G7_SERVICE}).",
+                     "Plug the USB cable into the camera and straight into this computer."],
+            button="The camera is connected in service mode"))
+        if not d.supported or d.state != before_state:
+            self.ui.say(f"STOP: the camera is not in the expected state ({STATE_TEXT.get(d.state, d.state)}).")
+            return self._stop(EXIT_VERIFY, "the camera is not in the expected state before the update")
+        self._confirm_battery_if_unreadable(d)
+        if not d.battery_ok:
+            self.ui.say("STOP: confirm a full battery before updating. Nothing was changed.")
+            return self._stop(EXIT_REFUSED, "the battery was not confirmed full")
+        if need_key:
+            rc = self._ram_key(prof)
+            if rc != 0:
+                self.ui.say("STOP: the camera could not be prepared (the project key was not written). Switch the "
+                            "camera off and take the battery out; nothing was written to the firmware.")
+                return self._stop(EXIT_WRITE if rc == 1 else EXIT_VERIFY, "the camera could not be prepared")
+        flash_actions = (["Unplug the USB cable now (the project key stays in the camera's memory)."] if need_key
+                         else ["Unplug the USB cable (this update does not need it)."]) + [
+            "Press PLAYBACK: the camera asks whether to update the firmware.",
+            "Choose Yes and let it run. A progress bar fills and the camera restarts by itself.",
+            "Do NOT open the battery or card door, and do not touch the cable, until it has restarted."]
+        if self._modern():
+            r = self.ui.screen(key=f"g7-update-{i}", icon="chip", style="danger", lock=True,
+                               headline=f"Flash update {i} of {n}", text="The camera rewrites its firmware. "
+                               "It keeps its old firmware if an error appears or the bar stops early.",
+                               actions=flash_actions, button="The camera restarted by itself",
+                               secondary="Something else happened")
+            seen = "" if r == "primary" else (self.ui.ask_text("What happened?") or "something else")
+        else:
+            self.ui.box([f"FIRMWARE UPDATE {i} OF {n}"] + flash_actions)
+            self._confirm("UPDATE", "start the update", "if an error appears the camera keeps its old firmware: "
+                          "switch it off and on and run the installer again.")
+            seen = self._pause("Wait until the camera has restarted by itself, then press Enter.")
+        if seen and seen.strip().lower() not in ("ok", "done", "y", "yes"):
+            self.ui.say("You reported something unexpected; leave the camera alone until any progress bar stops.")
+            return self._stop(EXIT_VERIFY, "the update did not finish normally")
+        if (self.dry_run or self.demo) and hasattr(self.cam, "simulate_flash"):
+            self.cam.simulate_flash(pkg["result_state"])
+        self._save(f"firmware update {i} of {n} done (camera reported by user)")
+        d = self._connect_and_check("post-update check", screen=dict(
+            key=f"g7-after-{i}", icon="usb", headline="Check the update",
+            text="Reconnect in service mode so the installer can confirm the update by the signature-key block.",
+            actions=[f"Switch the camera off, then on in service mode ({self.G7_SERVICE}).",
+                     "Plug the USB cable back in.", "Do not press PLAYBACK."],
+            button="The camera is connected in service mode"))
+        if not d.supported or d.state != "keyed":
+            self.ui.say(f"STOP: after the update the key block is not as expected ({STATE_TEXT.get(d.state, d.state)}).")
+            return self._stop(EXIT_VERIFY, "the camera is not as expected after the update")
+        self.ui.say(f"Update {i} checked: the signature key is in place.")
 
     def _repair_loader_card(self, prof: dict) -> None:
         """The firmware is installed but the camera's SD loader could not run the test file. The usual cause is the

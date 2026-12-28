@@ -52,6 +52,21 @@ does:
    `a:\G7BOOT.LOG` — "why 1" (loader ran, found no NOVA) confirms the loader works.
 6. **Done — loader installed. Do NOT auto-stage NOVA** (the owner stages per test stage with `g7card.py`).
 
+### G7 flash choreography (confirmed on the camera 2026-12-28)
+The G7's service USB (`04da:2370`, for the RAM key) and the on-screen update question are **mutually exclusive**:
+plugged in → USB channel, no update question; unplugged → update question (in both normal and service mode). So the
+GX80 order (PLAYBACK first, USB stays plugged through update 1) does **not** work. Confirmed live, read-only + a
+reversible RAM write (no flash):
+- The RAM-key write (`0x9c` × 32 halfwords) to `0x622bc6` works and verifies `official → custom` (installer's own
+  `ram_key_apply_builtin`).
+- **The RAM key SURVIVES** unplug → PLAYBACK → the update question → No → replug (the block was still `custom`). A
+  battery pull restores `official`; the stock key was also written back cleanly to confirm the reverse write.
+
+So **update 1 on the G7 is: write the key (service mode, USB) → unplug USB → PLAYBACK → Yes → flash** — the verifier
+reads the surviving RAM key. `flash_g7()` implements exactly this order (key before unplug before PLAYBACK), unlike the
+GX80 `flash()`. Each update's pre-check and post-check re-enter service mode to read the KEY block; after a flash the
+camera restarts to normal boot, so the post-check asks for the service-mode combo again.
+
 ### Validation status
 - **Logic: tested offline** — `test_g7_target.TestInstallG7DryRun` runs `install()` with a G7 sim in dry-run and
   confirms it dispatches to `install_g7`, skips the calibration backup, does the right updates, and finishes with the
