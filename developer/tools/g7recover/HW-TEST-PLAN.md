@@ -1,5 +1,21 @@
 # G7 NOVA — hardware test plan (M1 HUD + M2 key selector + Live LUT)
 
+> **Results so far** (owner's DMC-G7, firmware 2.2)
+>
+> | Step | Result |
+> |---|---|
+> | 0, read-only baseline | Pass, 2026-12-28 |
+> | 1, loader install | The loader works, 2026-12-28 |
+> | 2, starter alone | Found a crash, which led to a redesign (`BOOTSTRAP-DEBUG.md`). The redesigned starter works. The corrupted-file case has only been checked in emulation |
+> | 3, Live LUT | The LUT is applied in live view |
+> | 4, LUT name on the screen | Works; position approved by the owner |
+> | 5, button, card LUTs, saved choice | Works, 2026-12-29 |
+> | 6, soak | **Not done** |
+>
+> "Works" is the owner's report for the main function. Not every pass criterion below was recorded separately. The text
+> below is the original plan: since the redesign NOVA lives in the program tail, not in the pools, and the starter no longer
+> writes `G7BOOT.LOG`.
+
 Written 2026-12-27, before any hardware test. Every step below needs the owner's explicit go-ahead **at that step**;
 approval of one step does not carry over to the next. Stop at the first unexpected result.
 

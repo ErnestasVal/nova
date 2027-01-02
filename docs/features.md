@@ -1,5 +1,11 @@
 # NOVA features in detail
 
+> [!CAUTION]
+> **This page is for the original NOVA on the GX80 / GX85 / GX7 Mark II. It does not apply to the Lumix G7**, which is the
+> only camera this fork is for. On a G7, read [Installing on a G7](g7-installation.md) and
+> [Using NOVA on a G7](g7-using-nova.md). On a GX80, use the
+> [original NOVA](https://github.com/frxncyyy/nova).
+
 [Home](../README.md) · [First-time installation](installation-first-time.md) · [Using NOVA](using-nova.md) · **Features** · [Webcam](webcam.md) · [Languages](languages.md) · [Troubleshooting](troubleshooting.md)
 
 All screenshots come from NOVA's PC simulator, which runs the same menu code as the camera. All features listed below

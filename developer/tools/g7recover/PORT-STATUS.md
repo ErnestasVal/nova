@@ -12,24 +12,24 @@ The owner's priority is **Live LUTs**. Scope of the first G7 release:
 Rule set by the owner: no M0-only port; continue only because M1 and M2 were shown to be achievable.
 
 ## Gates
-- **Gate 1 (AES key): DONE.** G7 key `2d4d53908b679072590d59c3b758c680`, verified on 18/18 partitions
-  (gitignored `decrypted_g7/KEY.txt`).
+- **Gate 1 (AES key): DONE.** Verified on 18/18 partitions.
 - **Gate 2 (ECDSA): DONE.** The `0x9c` write op was confirmed on the camera; the signing math transfers.
-- **Gate 3 (the port): code complete for M1/M2, verified offline. Hardware testing not started.**
+- **Gate 3 (the port): DONE for M1/M2.** Live LUTs, the LUT name and the button work on the owner's camera.
 
-## Where it stands (2026-12-28)
+## Where it stands (2027-01-02)
 | piece | status | where |
 |---|---|---|
-| RAM anchors (UI app/screen, memmode `0x1a`) | camera-confirmed | `src/g7_state.h`, `port/STATE-PORT.md` |
-| Live-LUT engine (hook, getter, register layout) | verified instruction-for-instruction | `port/LUT-ENGINE.md` |
-| M1 display + M2 key addresses | all mapped; key bits + OSD geometry camera-confirmed | `src/g7_addr.h`, `port/M1M2-FEASIBILITY.md` |
-| G7 build | builds; GX80-address scan clean; fits pools 3/4/11 | `developer/build_g7.sh`, `port/G7-BUILD-PLAN.md` |
-| Relocation | proven byte-identical against real links | `port/mkreloc.py`, `port/verify_reloc.py` |
-| Bootstrap ("starter") at `0x3c800` | emulated: 6 scenarios pass | `boot/g7boot.c`, `boot/emu_g7boot.py` |
-| Memory (pool budgets) | step 0 PASS: 113.5 / 60.2 / 24.6 KiB left vs margins 64 / 32 / 16 | `loader/MEMMAP.md`, `pools/` |
-| Loader definition | `loader/loader_g7.json`: `0x3c800`, read limit `0x2800` | `loader/` |
-| Installer wiring (P3) + loader install | **not done: the owner's steps** | `developer/INSTALLER.md` |
-| Hardware steps 1–6 | not started; each needs the owner's go-ahead | `HW-TEST-PLAN.md` |
+| Loader in the firmware | works on the owner's camera | `loader/`, `INSTALL-G7.md`, `G7-INSTALL-FLOW.md` |
+| Starter: loads NOVA into the program tail at `0x7a3000`, in the boot thread | works on the camera | `boot/g7boot.c`, `BOOTSTRAP-DEBUG.md` |
+| Live LUT (stage 1) | works on the camera | `port/LUT-ENGINE.md` |
+| LUT name on the screen (stage 2, M1) | works on the camera | `SESSION-2026-12-28-STAGE2.md` |
+| Hold Fn1 for the next LUT, card `.cube` files, saved choice (stage 3, M2) | works on the camera | `HW-TEST-PLAN.md` step 5 |
+| Soak test (step 6) | **not done** | `HW-TEST-PLAN.md` |
+| Going back to Panasonic's firmware | **not tested; the guided steps don't suit the G7** | see "Open items" |
+| G7 build | builds on Linux and Windows, all offline checks pass | `developer/build_g7.sh` |
+
+The port is **vibecoded**: written by AI, directed and tested by the owner on one DMC-G7. The dated session and planning
+files record what was believed at the time. Where they disagree with this page, this page is right.
 
 **GX80 builds:** both release builds (full and `LUT_ONLY=1`) are byte-identical to before the port. All G7 values
 live in G7-only files (`src/g7_addr.h`, `src/g7_state.h`, `tools/g7recover/`), which port13/mkv13 skips.
@@ -48,29 +48,22 @@ The script stops at the first failure. Checks, in order:
 5. starter emulation (needs `pip install --user unicorn`)
 
 ## Memory layout on the G7
-| block | size | home |
-|---|---|---|
-| starter | 2,080 B | the static gap at `0x3c800` (below the loader blob at `0x3f000`) |
-| hook veneers | 32 × 8 B | `0x3ef00` |
-| NOVA main | 164 KiB | µITRON pool 3 |
-| `.far` buffers | 61.6 KiB | pool 4 |
-| `.farscratch` (band / `.cube` scratch) | 56.3 KiB | pool 11 |
+| block | where |
+|---|---|
+| starter (`GX80LDR.BIN`, 1,038 B in the current build) | the static gap at `0x3c800`, below the loader blob at `0x3f000` |
+| hook veneers, 32 × 8 B | `0x3ef00` |
+| NOVA main (177,296 B), `.far` (53,632 B), `.farscratch` (57,600 B), one after the other | the free program tail, `0x7a3000` up to `0x820000` at most |
 
-Not usable for NOVA: the program tail, the `0x55000` gap, and fixed RAM regions in general. See `loader/MEMMAP.md`.
+An earlier design put NOVA in the firmware's memory pools 3, 4 and 11. It was dropped because the firmware's file functions
+only work in the boot thread, before the pools can be relied on (`BOOTSTRAP-DEBUG.md`). `build_g7.sh` still prints the
+pool numbers; they now only act as size limits.
 
-## Next steps
-1. **Owner:** P3, wire `loader/loader_g7.json` into the installer. Confirm the stock-firmware reflash
-   (`G7___V22.bin`) works.
-2. **Owner, with go-ahead:** HW step 1, the loader install with no NOVA files on the card. This is the only step with
-   brick risk.
-3. **Steps 2–6** (`HW-TEST-PLAN.md`):
-   - starter alone, then a corrupted file
-   - stage 1 Live LUT
-   - stage 2 HUD
-   - stage 3 key selector
-   - soak test
-
-   Watch pool 11 with NOVA loaded (`poolscan.py --watch`).
+## Open items
+1. **Soak test** (`HW-TEST-PLAN.md` step 6).
+2. **Remove NOVA on the G7.** `flow.uninstall()` uses the GX80 order, with USB connected when the camera should ask to
+   update. The G7 only asks with USB unplugged, so it needs its own sequence like `flash_g7()`, and then a test.
+3. **Installer's closing message.** It points to `G7BOOT.LOG`, which the redesigned starter no longer writes.
+4. Not ported: the 4K / bitrate addresses in `feat.c`, and everything listed below.
 
 ## Known limits of the first G7 build
 - English only

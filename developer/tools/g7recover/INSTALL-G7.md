@@ -1,5 +1,9 @@
 # G7 installer wiring (Phase A) — status
 
+> **Update:** this was written during the port. The loader has since been installed on the owner's camera, and the starter no
+> longer writes `G7BOOT.LOG`. Current state: [PORT-STATUS.md](PORT-STATUS.md). User guide:
+> [Installing on a G7](../../../docs/g7-installation.md).
+
 > **LIVE-RAM CORRECTION (2026-12-28, camera read-only).** The first live check — reading the KEY block before any
 > flash — caught a wrong assumption: the high **`.data`** regions do **not** map flat `image_offset + 0x20000`. The
 > verify pubkey is live at RAM **`0x622bc6`**, not the `0x622846` that image offset `0x602846 + 0x20000` predicted

@@ -1,5 +1,11 @@
 # Using NOVA
 
+> [!CAUTION]
+> **This page is for the original NOVA on the GX80 / GX85 / GX7 Mark II. It does not apply to the Lumix G7**, which is the
+> only camera this fork is for. On a G7, read [Installing on a G7](g7-installation.md) and
+> [Using NOVA on a G7](g7-using-nova.md). On a GX80, use the
+> [original NOVA](https://github.com/frxncyyy/nova).
+
 [Home](../README.md) · [First-time installation](installation-first-time.md) · **Using NOVA** · [Features](features.md) · [Webcam](webcam.md) · [Languages](languages.md) · [Troubleshooting](troubleshooting.md)
 
 This guide assumes your camera has already been prepared once (see the
@@ -10,7 +16,7 @@ This guide assumes your camera has already been prepared once (see the
 ## What you need
 
 - A GX80 / GX85 / GX7 Mark II that has been **prepared for NOVA** (once).
-- The **NOVA release** for your camera ([Download](../README.md#download)).
+- The **NOVA release** for your camera ([Download](https://github.com/frxncyyy/nova/releases)).
 - An **SD card**. Any card is fine for photos and normal video; for the higher bitrates use a **V60 or faster** card.
 - A computer with an SD card reader.
 - *Optional:* Python 3.8 or newer, for the `nova_card.py` helper that checks every file for you.

@@ -1,5 +1,9 @@
 # NOVA for developers
 
+> [!NOTE]
+> **This page describes the original NOVA for the GX80.** This fork is only for the Lumix DMC-G7. For the G7 port, start
+> with [PORT-STATUS.md](tools/g7recover/PORT-STATUS.md) and [Installing on a G7](../docs/g7-installation.md).
+
 Welcome, tinkerer. This page explains how NOVA is put together, how to build it, how to see it on your PC without a
 camera, how to run the tests, and how to add a language or make a release.
 

@@ -4,6 +4,10 @@ Tools to recover the per-model **5-round AES-128-CBC content key** for the Panas
 (or any other Lumix body in the same UPD family), so its firmware can be decrypted — the unavoidable
 first step before NOVA could ever be ported to it.
 
+> **For using NOVA on a G7, go to [Installing on a G7](../../../docs/g7-installation.md).** The port this toolkit was made for
+> now works on a real camera: see [PORT-STATUS.md](PORT-STATUS.md). The text below was written before that, when only the
+> first step was being worked on.
+
 > **Status: the key is *not* in the firmware file.** It is a constant that lives in the camera's
 > program image in RAM at runtime. These tools recover it from your **own G7 over USB**, read-only,
 > then decrypt the stock firmware you already have. This is exactly the method used to key the GX80

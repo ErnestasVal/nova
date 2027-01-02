@@ -1,5 +1,9 @@
 # NOVA — hardware tests (RAM only, over USB)
 
+> [!NOTE]
+> **This page describes the original NOVA for the GX80.** This fork is only for the Lumix DMC-G7. For the G7 port, start
+> with [PORT-STATUS.md](tools/g7recover/PORT-STATUS.md) and [Installing on a G7](../docs/g7-installation.md).
+
 ## Release candidate rc1 (22 November 2026) — release checks on the camera, safest first
 
 Card: `out/card_rc1/` (`GX80LDR.BIN` dispatcher + `NOVA12.BIN` + `NOVA13.BIN` + `NOVALUTS.BIN` + `NOVALANG.BIN` +

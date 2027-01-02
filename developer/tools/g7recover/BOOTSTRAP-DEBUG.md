@@ -1,5 +1,9 @@
 # G7 bootstrap — hardware debugging log and the fs-context finding
 
+> **Update:** this was written during the port. The loader has since been installed on the owner's camera, and the starter no
+> longer writes `G7BOOT.LOG`. Current state: [PORT-STATUS.md](PORT-STATUS.md). User guide:
+> [Installing on a G7](../../../docs/g7-installation.md).
+
 First real hardware test of `g7boot` (the SD-loader bootstrap). The loader install (gate 3) worked; the bootstrap
 crashed. Debugged it on the camera with `DIAG=1 sh build_g7.sh` (staged-marker diagnostic builds of `GX80LDR.BIN`,
 iterated on the card only — no reflashing). Each test: build → `g7card.py` to the card → boot → read markers.

@@ -1,5 +1,9 @@
 # G7 install flow — card staging (done) + the install() adaptation (to finalize at Step 1)
 
+> **Update:** this was written during the port. The loader has since been installed on the owner's camera, and the starter no
+> longer writes `G7BOOT.LOG`. Current state: [PORT-STATUS.md](PORT-STATUS.md). User guide:
+> [Installing on a G7](../../../docs/g7-installation.md).
+
 Covers P-b: how NOVA gets on the card for each test step, and how the guided installer must differ for the G7.
 
 ## Card staging — `g7card.py` ✅ DONE

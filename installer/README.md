@@ -1,5 +1,9 @@
 # NOVA Installer: engine
 
+> [!NOTE]
+> This fork is only for the **Lumix DMC-G7**. Its installation is run from this folder in a terminal: see
+> [Installing on a G7](../docs/g7-installation.md). The rest of this page is from the original NOVA.
+
 The Python engine behind the NOVA Installer app (`../app`). Standard library only; each release package bundles its own
 Python 3.12 and libusb.
 

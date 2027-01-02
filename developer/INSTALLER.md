@@ -1,5 +1,9 @@
 # The NOVA Installer, for developers
 
+> [!NOTE]
+> **This page describes the original NOVA for the GX80.** This fork is only for the Lumix DMC-G7. For the G7 port, start
+> with [PORT-STATUS.md](tools/g7recover/PORT-STATUS.md) and [Installing on a G7](../docs/g7-installation.md).
+
 How the installer is built, what it does to a camera, the rules that keep that safe, and how to rebuild and test it.
 The user guide is [docs/installation-first-time.md](../docs/installation-first-time.md); the rest of the developer
 documentation is [DEVELOPERS.md](DEVELOPERS.md).
